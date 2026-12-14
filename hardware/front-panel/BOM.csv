@@ -1,0 +1,27 @@
+﻿Reference,Value,Footprint,Side,Assembly notes
+J1,MAIN J1 CV2_IN,FrontPanel:Main_Mate_1x2,B,
+J2,MAIN J2 CV1_IN,FrontPanel:Main_Mate_1x2,B,
+J3,MAIN J3 CLOCK_IN,FrontPanel:Main_Mate_1x2,B,
+J4,MAIN J4 CV1_OUT,FrontPanel:Main_Mate_1x2,B,
+J5,MAIN J5 CV2_OUT,FrontPanel:Main_Mate_1x2,B,
+J6,MAIN J6 ENV1_OUT,FrontPanel:Main_Mate_1x2,B,
+J7,MAIN J7 ENV2_OUT,FrontPanel:Main_Mate_1x2,B,
+J8,MAIN U2 OLED,FrontPanel:Main_Mate_1x4,B,
+J9,MAIN SW1 ENCODER,FrontPanel:Main_Mate_1x5,B,
+W1,CV1 IN,FrontPanel:Jack_Panel_Wired_GroundRing,F,"WQP518MA behind panel; T above, G below. Mate J2. Sleeve wire remains required."
+W2,CLOCK IN,FrontPanel:Jack_Panel_Wired_GroundRing,F,"WQP518MA behind panel; T above, G below. Mate J3. Sleeve wire remains required."
+W3,CV2 IN,FrontPanel:Jack_Panel_Wired_GroundRing,F,"WQP518MA behind panel; T above, G below. Mate J1. Sleeve wire remains required."
+W4,CV1 OUT,FrontPanel:Jack_Panel_Wired_GroundRing,F,"WQP518MA behind panel; T above, G below. Mate J4. Sleeve wire remains required."
+W5,ENV1 OUT,FrontPanel:Jack_Panel_Wired_GroundRing,F,"WQP518MA behind panel; T above, G below. Mate J6. Sleeve wire remains required."
+W6,CV2 OUT,FrontPanel:Jack_Panel_Wired_GroundRing,F,"WQP518MA behind panel; T above, G below. Mate J5. Sleeve wire remains required."
+W7,ENV2 OUT,FrontPanel:Jack_Panel_Wired_GroundRing,F,"WQP518MA behind panel; T above, G below. Mate J7. Sleeve wire remains required."
+SW1,Fermion EC11 SEN0235,FrontPanel:Fermion_SEN0235_Direct_Solder,F,"Complete module directly soldered on front through five horizontal 2.54mm pins, VCC/GND/A/B/C from left. Pin row +11.2mm below mounting line per ruler photo. 3mm insulating supports; template fit check."
+U1,HR0088 OLED 4pin,FrontPanel:HR0088_OLED_4pin_Direct_Solder,F,Four horizontal 2.54mm pins directly solder into front PCB at top edge. Front order GND/VCC/SCL/SDA. 3mm insulating supports; nominal support offset must be checked against actual display.
+H2,M3 STANDOFF,FrontPanel:Main_Standoff_M3,F,
+H3,M3 STANDOFF,FrontPanel:Main_Standoff_M3,F,
+H1,M3 STANDOFF,FrontPanel:Main_Standoff_M3,F,
+H4,M3 STANDOFF,FrontPanel:Main_Standoff_M3,F,
+H5,RACK M3,FrontPanel:Rack_Slot_M3,F,
+H6,RACK M3,FrontPanel:Rack_Slot_M3,F,
+H7,RACK M3,FrontPanel:Rack_Slot_M3,F,
+H8,RACK M3,FrontPanel:Rack_Slot_M3,F,

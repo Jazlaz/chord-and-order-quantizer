@@ -1,0 +1,260 @@
+{
+  "orientation": "Main F.Cu faces into rack. Rotate about horizontal X axis: preserve USB-right, invert Y. Viewed from front panel F.Cu.",
+  "transform": "panel_x = old_x - 50 + 2.3; panel_y = 155 - old_y + 11.75",
+  "clear_board_gap_mm": 25,
+  "connections": [
+    {
+      "panel_header": "J1",
+      "panel_pin": "2",
+      "main_header": "J1",
+      "main_pin": "S",
+      "panel_xy_mm": [
+        6.3,
+        70.21
+      ],
+      "net": "GND"
+    },
+    {
+      "panel_header": "J1",
+      "panel_pin": "1",
+      "main_header": "J1",
+      "main_pin": "T",
+      "panel_xy_mm": [
+        6.3,
+        72.75
+      ],
+      "net": "CV2_IN"
+    },
+    {
+      "panel_header": "J2",
+      "panel_pin": "2",
+      "main_header": "J2",
+      "main_pin": "S",
+      "panel_xy_mm": [
+        6.3,
+        56.21
+      ],
+      "net": "GND"
+    },
+    {
+      "panel_header": "J2",
+      "panel_pin": "1",
+      "main_header": "J2",
+      "main_pin": "T",
+      "panel_xy_mm": [
+        6.3,
+        58.75
+      ],
+      "net": "CV1_IN"
+    },
+    {
+      "panel_header": "J3",
+      "panel_pin": "2",
+      "main_header": "J3",
+      "main_pin": "S",
+      "panel_xy_mm": [
+        6.3,
+        42.21
+      ],
+      "net": "GND"
+    },
+    {
+      "panel_header": "J3",
+      "panel_pin": "1",
+      "main_header": "J3",
+      "main_pin": "T",
+      "panel_xy_mm": [
+        6.3,
+        44.75
+      ],
+      "net": "CLOCK_IN"
+    },
+    {
+      "panel_header": "J4",
+      "panel_pin": "2",
+      "main_header": "J4",
+      "main_pin": "S",
+      "panel_xy_mm": [
+        54.3,
+        73.21
+      ],
+      "net": "GND"
+    },
+    {
+      "panel_header": "J4",
+      "panel_pin": "1",
+      "main_header": "J4",
+      "main_pin": "T",
+      "panel_xy_mm": [
+        54.3,
+        75.75
+      ],
+      "net": "CV1_OUT"
+    },
+    {
+      "panel_header": "J5",
+      "panel_pin": "2",
+      "main_header": "J5",
+      "main_pin": "S",
+      "panel_xy_mm": [
+        54.3,
+        59.21
+      ],
+      "net": "GND"
+    },
+    {
+      "panel_header": "J5",
+      "panel_pin": "1",
+      "main_header": "J5",
+      "main_pin": "T",
+      "panel_xy_mm": [
+        54.3,
+        61.75
+      ],
+      "net": "CV2_OUT"
+    },
+    {
+      "panel_header": "J6",
+      "panel_pin": "2",
+      "main_header": "J6",
+      "main_pin": "S",
+      "panel_xy_mm": [
+        54.3,
+        45.21
+      ],
+      "net": "GND"
+    },
+    {
+      "panel_header": "J6",
+      "panel_pin": "1",
+      "main_header": "J6",
+      "main_pin": "T",
+      "panel_xy_mm": [
+        54.3,
+        47.75
+      ],
+      "net": "ENV1_OUT"
+    },
+    {
+      "panel_header": "J7",
+      "panel_pin": "2",
+      "main_header": "J7",
+      "main_pin": "S",
+      "panel_xy_mm": [
+        54.3,
+        31.21
+      ],
+      "net": "GND"
+    },
+    {
+      "panel_header": "J7",
+      "panel_pin": "1",
+      "main_header": "J7",
+      "main_pin": "T",
+      "panel_xy_mm": [
+        54.3,
+        33.75
+      ],
+      "net": "ENV2_OUT"
+    },
+    {
+      "panel_header": "J8",
+      "panel_pin": "1",
+      "main_header": "U2",
+      "main_pin": "1",
+      "panel_xy_mm": [
+        6.3,
+        105.75
+      ],
+      "net": "GND"
+    },
+    {
+      "panel_header": "J8",
+      "panel_pin": "2",
+      "main_header": "U2",
+      "main_pin": "2",
+      "panel_xy_mm": [
+        6.3,
+        103.21
+      ],
+      "net": "+3V3"
+    },
+    {
+      "panel_header": "J8",
+      "panel_pin": "3",
+      "main_header": "U2",
+      "main_pin": "3",
+      "panel_xy_mm": [
+        6.3,
+        100.67
+      ],
+      "net": "SCL"
+    },
+    {
+      "panel_header": "J8",
+      "panel_pin": "4",
+      "main_header": "U2",
+      "main_pin": "4",
+      "panel_xy_mm": [
+        6.3,
+        98.13
+      ],
+      "net": "SDA"
+    },
+    {
+      "panel_header": "J9",
+      "panel_pin": "1",
+      "main_header": "SW1",
+      "main_pin": "1",
+      "panel_xy_mm": [
+        6.3,
+        90.75
+      ],
+      "net": "+3V3"
+    },
+    {
+      "panel_header": "J9",
+      "panel_pin": "2",
+      "main_header": "SW1",
+      "main_pin": "2",
+      "panel_xy_mm": [
+        6.3,
+        88.21
+      ],
+      "net": "GND"
+    },
+    {
+      "panel_header": "J9",
+      "panel_pin": "3",
+      "main_header": "SW1",
+      "main_pin": "3",
+      "panel_xy_mm": [
+        6.3,
+        85.67
+      ],
+      "net": "ENC_A"
+    },
+    {
+      "panel_header": "J9",
+      "panel_pin": "4",
+      "main_header": "SW1",
+      "main_pin": "4",
+      "panel_xy_mm": [
+        6.3,
+        83.13
+      ],
+      "net": "ENC_B"
+    },
+    {
+      "panel_header": "J9",
+      "panel_pin": "5",
+      "main_header": "SW1",
+      "main_pin": "5",
+      "panel_xy_mm": [
+        6.3,
+        80.59
+      ],
+      "net": "ENC_SW"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+(sym_lib_table (version 7) (lib (name "Assembly") (type "KiCad") (uri "${KIPRJMOD}/Assembly.kicad_sym") (options "") (descr "Inter-board assembly documentation")))

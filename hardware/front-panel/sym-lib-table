@@ -1,0 +1,1 @@
+(sym_lib_table (version 7) (lib (name "FrontPanel") (type "KiCad") (uri "${KIPRJMOD}/FrontPanel.kicad_sym") (options "") (descr "Panel interface and contact symbols")))

@@ -1,0 +1,1 @@
+(fp_lib_table (version 7) (lib (name "FrontPanel") (type "KiCad") (uri "${KIPRJMOD}/FrontPanel.pretty") (options "") (descr "Front panel footprints and fixed carrier mating geometry")))

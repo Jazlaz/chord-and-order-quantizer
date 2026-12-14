@@ -1,0 +1,19 @@
+﻿Location,Quantity,Part / dimensional target,Notes
+W1-W7,7,WQP518MA / PJ398SM,Thonkiconn jack behind panel; short tip/sleeve wires. Metal jack washers must be <=10mm outside diameter; 12mm washers can short tip pads
+J1-J7,7,SSW-102-01-L-S,"2-pin single-row panel-back socket, 2.54mm pitch, 8.51mm body"
+J8,1,SSW-104-01-L-S,4-pin OLED mating socket on panel back
+J9,1,SSW-105-01-L-S,5-pin encoder mating socket on panel back
+Carrier J1-J7,7,MTSW-102-12-L-S-770,Configured 19.558mm post / 26.16mm overall length; fit on carrier bare back; confirm supplier configuration
+Carrier U2,1,MTSW-104-12-L-S-770,Configured 4-pin mate on carrier bare back
+Carrier SW1,1,MTSW-105-12-L-S-770,Configured 5-pin mate on carrier bare back
+H1-H4,4,"M3 spacer, 25.0mm",Facing PCB surface separation; equivalent rigid hardware acceptable
+H1-H4 screws,8,M3 x 6mm screws,Select with washers and engagement appropriate to actual spacers
+OLED module,1,HR0088 / Hellas Digital 054.0456,"Original 0.96 inch 128x64 four-pin I2C module: GND,VCC,SCL,SDA"
+Encoder module,1,DFRobot Fermion SEN0235,"Complete powered encoder module: VCC,GND,A,B,C-switch; keep its on-board pull-ups"
+OLED mounting,4,"3mm insulating spacer, M2 clearance",Adjustable 5.2x3.2mm slots 21.5mm wide by 23.5mm high; use wide insulating washers; confirm actual module fits
+OLED mounting bolts,4,M2 through-bolt + nut,Choose length for 1.6mm panel + 3mm spacer + actual module PCB and washers
+OLED interconnect,1,1x4 straight 2.54mm pin strip,"Pass pins directly through module and front PCB. Viewed from display front: GND,VCC,SCL,SDA. Set 3mm gap using insulating supports before soldering"
+Encoder mounting,2,"3mm insulating spacer, M3 clearance",Adjustable 5.2x3.2mm slots nominally 25.4mm apart; confirm actual module fits
+Encoder mounting bolts,2,M3 through-bolt + nut + insulating washers,Approximately 10-12mm length; select for actual module and washer thicknesses
+Encoder interconnect,1,1x5 straight 2.54mm pin strip,"Pass pins directly through module and front PCB. Viewed from knob front: VCC,GND,A,B,C-switch. Set 3mm gap using insulating supports before soldering"
+Rail mounting,4,M3 Eurorack screw and washer,Use with the four 5.2 x 3.2mm rail slots

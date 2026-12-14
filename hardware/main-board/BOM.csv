@@ -1,0 +1,68 @@
+Reference,Value,Footprint,Assembly notes
+C1,10nF,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm,"10nF CV2 filter, beside XIAO ADC pin10/D9; pad2 GND"
+C13,100nF,Capacitor_THT:C_Disc_D3.0mm_W1.6mm_P2.50mm,100nF ceramic across U3 pin2 VCC/3V3 and pin1 GND
+C14,100nF,Capacitor_THT:C_Disc_D3.0mm_W1.6mm_P2.50mm,"100nF ceramic, non-polarized; directly beside XIAO 5V/GND"
+C15,100nF,,Off-board: across MCP4725 module VCC/GND with short leads; omit if already fitted
+C2,10nF,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm,"10nF CV1 filter, beside XIAO ADC pin9/D8; pad2 GND"
+C3,1uF,Capacitor_THT:C_Rect_L7.0mm_W2.0mm_P5.00mm,"1uF film, 5mm lead pitch"
+C4,1uF,Capacitor_THT:C_Rect_L7.0mm_W2.0mm_P5.00mm,"1uF film, 5mm lead pitch"
+C5,10nF,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm,
+C6,10nF,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm,
+C7,100nF,Capacitor_THT:C_Disc_D3.0mm_W1.6mm_P2.50mm,"100nF ceramic, non-polarized; beside MCP6002 pin 8; pin 4 GND"
+C8,10uF 10V,Capacitor_THT:CP_Radial_D5.0mm_P2.00mm,"10uF electrolytic rated >=10V; positive pad 1 +5V, negative pad 2 GND"
+D1,BAT43,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal,
+D10,BAT43,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal,
+D2,BAT43,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal,
+D3,BAT43,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal,
+D4,BAT43,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal,
+D5,BAT43,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal,
+D6,BAT43,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal,
+D7,BAT43,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal,
+D8,BAT43,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal,
+D9,BAT43,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal,
+H1,M3,MountingHole:MountingHole_3.2mm_M3,
+H2,M3,MountingHole:MountingHole_3.2mm_M3,
+H3,M3,MountingHole:MountingHole_3.2mm_M3,
+H4,M3,MountingHole:MountingHole_3.2mm_M3,
+J1,IN3 / CV2,QuantizerBoard:Jack_Harness,"Panel jack cable: T=tip signal, S=sleeve GND"
+J2,IN2 / CV1,QuantizerBoard:Jack_Harness,"Panel jack cable: T=tip signal, S=sleeve GND"
+J3,IN1 / CLOCK,QuantizerBoard:Jack_Harness,"Panel jack cable: T=tip signal, S=sleeve GND"
+J4,OUT2 / CV1,QuantizerBoard:Jack_Harness,"Panel jack cable: T=tip signal, S=sleeve GND"
+J5,OUT4 / CV2,QuantizerBoard:Jack_Harness,"Panel jack cable: T=tip signal, S=sleeve GND"
+J6,OUT1 / PWM,QuantizerBoard:Jack_Harness,"Panel jack cable: T=tip signal, S=sleeve GND"
+J7,OUT3 / PWM,QuantizerBoard:Jack_Harness,"Panel jack cable: T=tip signal, S=sleeve GND"
+J8,EURORACK 5V POWER,Connector_IDC:IDC-Header_2x08_P2.54mm_Vertical,"16-to-16-pin cable; pins11/12=+5V,3-8=GND; all other pins unused; stripe at pins1/2"
+JP1,RACK 5V ENABLE,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Closed for protected rack 5V (or JP2 bypass); OPEN before connecting USB
+Q1,2SC1815,Package_TO_SOT_THT:TO-92_Inline_Wide,2SC1815 pin1=E pin2=C pin3=B; spread leads to 2.54mm
+Q2,2SC1815,Package_TO_SOT_THT:TO-92_Inline_Wide,2SC1815 pin1=E pin2=C pin3=B; spread leads to 2.54mm
+R1,3.3k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,Optional I2C pull-up; do not duplicate breakout pull-ups
+R10,100,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R11,10k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R12,6.8k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R13,100,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R14,1k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R15,330,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R16,330,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R17,1k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R18,330,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R19,330,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R2,3.3k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,Optional I2C pull-up
+R3,22k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R4,33k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R5,22k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R6,33k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R7,33k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R8,10k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+R9,6.8k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+RV1,5k CAL,Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical,
+RV2,5k CAL,Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical,
+SW1,ROTARY + PUSH,QuantizerBoard:Encoder_Harness,"Powered encoder: 1=VCC/+3V3, 2=GND, 3=A/XIAO D3, 4=B/XIAO D6, 5=C-switch/XIAO D10; pin1 is square pad"
+U1,Seeeduino XIAO SAMD21,QuantizerBoard:XIAO_SAMD21_Sockets,Original XIAO SAMD21; fit two 1x7 female sockets; USB faces right edge in PCB top view
+U2,SSD1306 OLED MODULE,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,"OLED pinout: 1=GND, 2=VCC/3V3, 3=SCL, 4=SDA; pin1 is square pad"
+U3,MCP4725 DAC MODULE,QuantizerBoard:MCP4725_6Pin_18mm_Left,"MCP4725: 1 GND,2 VCC/3V3,3 SDA,4 SCL,5 GNI/unconnected,6 OUT; body extends left of pin row; 18mm reserved; address 0x60"
+U4,MCP6002,Package_DIP:DIP-8_W7.62mm_Socket,MCP6002 DIP8; use IC socket
+F1,RXEF050,QuantizerBoard:RXEF050_P5.08mm,Littelfuse RXEF050; radial 5.08mm; 0.5A hold / 1A trip; https://www.radio741.com/el/rxef050-littelfuse-resettable-fuse-pptc-radial-radio741/85638-rxef050-littelfuse-resettable-fuse-pptc-radial-lead-05a-72v.html
+Q3,IRF7416,QuantizerBoard:IRF7416_SO8_Handsolder,IRF7416 P-channel SO8. Pin1-3 SOURCE output; pin4 GATE; pin5-8 DRAIN input. Extended hand-solder pads; solder before tall parts. https://www.radio741.com/el/irf7416-transistor-mosfet-p-channel-30v-radio741/85977-irf7416-transistor-mosfet-p-channel-30v.html
+R20,100k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,100k gate pull-down to GND; needed for Q3 operation
+JP2,BYPASS (OPEN),Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm,DO NOT BRIDGE normally. Solder bridge bypasses F1 and Q3 together; can be used if F1/Q3 are unpopulated. Protection is disabled. JP1 still isolates rack supply for USB.
+R_PRESET (off-board),100k,,"Required with preset firmware. Add between R7 pad 2 / XIAO U1 pad 8 (D7, CLK_LOGIC) and GND. Insulate leads."
