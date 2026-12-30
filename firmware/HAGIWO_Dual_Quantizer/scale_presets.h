@@ -4,10 +4,10 @@
 #include <stdint.h>
 
 static const uint8_t SCALE_PRESET_COUNT = 16;
-// Each channel uses 12 scale bits + a 4-bit octave field (values 0..4).
-// Reuse the old unused high bits so both formats occupy the same 71 bytes.
-static const uint8_t PRESET_BANK_BYTES = 5 + SCALE_PRESET_COUNT * 4 + 2;
-static const uint8_t PRESET_FORMAT_VERSION = 2;
+// Version 3 adds two 12-bit slide masks per slot. Versions 1/2 remain readable.
+static const uint8_t LEGACY_PRESET_BANK_BYTES = 5 + SCALE_PRESET_COUNT * 4 + 2;
+static const uint8_t PRESET_BANK_BYTES = 5 + SCALE_PRESET_COUNT * 8 + 2;
+static const uint8_t PRESET_FORMAT_VERSION = 3;
 static const uint32_t PRESET_LOW_REARM_US = 20000;
 
 struct ScalePreset {
@@ -15,6 +15,8 @@ struct ScalePreset {
   uint16_t channel2;
   uint8_t octave1;
   uint8_t octave2;
+  uint16_t slide1;
+  uint16_t slide2;
 };
 
 struct ScalePresetBank {
@@ -64,13 +66,17 @@ inline void encodePresetBank(const ScalePresetBank &bank, uint8_t *bytes) {
   bytes[3] = uint8_t(bank.occupied);
   bytes[4] = uint8_t(bank.occupied >> 8);
   for (uint8_t slot = 0; slot < SCALE_PRESET_COUNT; ++slot) {
-    uint8_t offset = 5 + slot * 4;
+    uint8_t offset = 5 + slot * 8;
     uint16_t channel1 = bank.slots[slot].channel1 | (uint16_t(bank.slots[slot].octave1) << 12);
     uint16_t channel2 = bank.slots[slot].channel2 | (uint16_t(bank.slots[slot].octave2) << 12);
     bytes[offset] = uint8_t(channel1);
     bytes[offset + 1] = uint8_t(channel1 >> 8);
     bytes[offset + 2] = uint8_t(channel2);
     bytes[offset + 3] = uint8_t(channel2 >> 8);
+    bytes[offset + 4] = uint8_t(bank.slots[slot].slide1);
+    bytes[offset + 5] = uint8_t(bank.slots[slot].slide1 >> 8);
+    bytes[offset + 6] = uint8_t(bank.slots[slot].slide2);
+    bytes[offset + 7] = uint8_t(bank.slots[slot].slide2 >> 8);
   }
   uint16_t crc = presetChecksum(bytes, PRESET_BANK_BYTES - 2);
   bytes[PRESET_BANK_BYTES - 2] = uint8_t(crc);
@@ -80,17 +86,18 @@ inline void encodePresetBank(const ScalePresetBank &bank, uint8_t *bytes) {
 inline bool decodePresetBank(const uint8_t *bytes, ScalePresetBank &bank,
                              uint8_t legacyOctave1 = 2, uint8_t legacyOctave2 = 2) {
   if (bytes[0] != 'S' || bytes[1] != 'P' ||
-      (bytes[2] != 1 && bytes[2] != PRESET_FORMAT_VERSION)) return false;
+      (bytes[2] != 1 && bytes[2] != 2 && bytes[2] != PRESET_FORMAT_VERSION)) return false;
   bool scaleOnly = bytes[2] == 1;
+  bool hasSlides = bytes[2] == PRESET_FORMAT_VERSION;
+  uint8_t length = hasSlides ? PRESET_BANK_BYTES : LEGACY_PRESET_BANK_BYTES;
   if (scaleOnly && (legacyOctave1 > 4 || legacyOctave2 > 4)) return false;
-  uint16_t storedCRC = bytes[PRESET_BANK_BYTES - 2] |
-                       (uint16_t(bytes[PRESET_BANK_BYTES - 1]) << 8);
-  if (storedCRC != presetChecksum(bytes, PRESET_BANK_BYTES - 2)) return false;
+  uint16_t storedCRC = bytes[length - 2] | (uint16_t(bytes[length - 1]) << 8);
+  if (storedCRC != presetChecksum(bytes, length - 2)) return false;
   ScalePresetBank candidate = {};
   candidate.occupied = bytes[3] | (uint16_t(bytes[4]) << 8);
   if (candidate.occupied == 0) return false;
   for (uint8_t slot = 0; slot < SCALE_PRESET_COUNT; ++slot) {
-    uint8_t offset = 5 + slot * 4;
+    uint8_t offset = 5 + slot * (hasSlides ? 8 : 4);
     uint16_t channel1 = bytes[offset] | (uint16_t(bytes[offset + 1]) << 8);
     uint16_t channel2 = bytes[offset + 2] | (uint16_t(bytes[offset + 3]) << 8);
     if (scaleOnly && ((channel1 | channel2) & 0xF000)) return false;
@@ -99,6 +106,14 @@ inline bool decodePresetBank(const uint8_t *bytes, ScalePresetBank &bank,
     candidate.slots[slot].octave1 = scaleOnly ? legacyOctave1 : uint8_t(channel1 >> 12);
     candidate.slots[slot].octave2 = scaleOnly ? legacyOctave2 : uint8_t(channel2 >> 12);
     if (candidate.slots[slot].octave1 > 4 || candidate.slots[slot].octave2 > 4) return false;
+    if (hasSlides) {
+      uint16_t slide1 = bytes[offset + 4] | (uint16_t(bytes[offset + 5]) << 8);
+      uint16_t slide2 = bytes[offset + 6] | (uint16_t(bytes[offset + 7]) << 8);
+      if ((slide1 & ~candidate.slots[slot].channel1) ||
+          (slide2 & ~candidate.slots[slot].channel2)) return false;
+      candidate.slots[slot].slide1 = slide1;
+      candidate.slots[slot].slide2 = slide2;
+    }
   }
   bank = candidate;
   return true;

@@ -27,5 +27,6 @@ __pycache__/
 *.pem
 *.key
 arduino-cli.yaml
+firmware/HAGIWO_Dual_Quantizer/local_cv_measurements.h
 node_modules/
 

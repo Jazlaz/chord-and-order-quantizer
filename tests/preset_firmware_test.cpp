@@ -49,11 +49,11 @@ int main() {
   assert(CV_out1 == 819 && CV_out2 == 819);
 
   // Short STORE press is harmless; hold stores once and writes no global fields.
-  encoderPress(36, 100);
+  encoderPress(PRESET_STORE_MENU, 100);
   assert(EEPROM.commits == 0);
   encoderPress(30, 0); // Set channel 1 to +1 octave before storing slot 01.
   assert(oct1 == 3 && oct2 == 2 && CV_out1 == 1638 && CV_out2 == 819);
-  encoderPress(36, 810);
+  encoderPress(PRESET_STORE_MENU, 810);
   assert(EEPROM.commits == 1 && presetBankPersisted && !presetEdited());
   assert(presetBank.slots[0].octave1 == 3 && presetBank.slots[0].octave2 == 2);
   for (int address = 0; address < 32; ++address) assert(EEPROM.data[address] == 255);
@@ -63,7 +63,7 @@ int main() {
   oct1 = 2; oct2 = 3; // The two slots have independent channel octave settings.
   rebuildScales();
   selectedPreset = 2;
-  encoderPress(36, 810);
+  encoderPress(PRESET_STORE_MENU, 810);
   assert(activePreset == 2 && presetBank.occupied == 5);
   assert(EEPROM.commits == 2 && CV_out1 == 955.5f && CV_out2 == 1911.0f);
   assert(presetBank.slots[2].octave1 == 2 && presetBank.slots[2].octave2 == 3);
@@ -71,11 +71,11 @@ int main() {
   // An octave edit marks the preset dirty; explicit LOAD restores it at fixed CV.
   encoderPress(30, 0);
   assert(presetEdited() && CV_out1 == 1774.5f && CV_out2 == 1911.0f);
-  encoderPress(35, 0);
+  encoderPress(PRESET_LOAD_MENU, 0);
   assert(!presetEdited() && oct1 == 2 && oct2 == 3 && CV_out1 == 955.5f);
   encoderPress(31, 0);
   assert(presetEdited() && CV_out2 == 2730.0f);
-  encoderPress(35, 0);
+  encoderPress(PRESET_LOAD_MENU, 0);
   assert(!presetEdited() && oct2 == 3 && CV_out2 == 1911.0f);
   assert(EEPROM.commits == 2);
 
@@ -119,17 +119,17 @@ int main() {
   for (int n = 0; n < 3; ++n) {
     setPresetPin(false, 1000); setPresetPin(true, 21000);
   }
-  assert(pendingPresetAdvances == 3);
+  assert(pendingClockPulses == 3);
   loop(); assert(activePreset == 0);
   loop(); assert(activePreset == 2);
-  loop(); assert(activePreset == 0 && pendingPresetAdvances == 0);
+  loop(); assert(activePreset == 0 && pendingClockPulses == 0);
   assert(EEPROM.commits == 2);
 
   // An advance during a STORE hold cancels it rather than storing another slot.
-  i = 36; mode = 0;
+  i = PRESET_STORE_MENU; mode = 0;
   fakePins[10] = LOW;
   runAfter(1000); runAfter(21000);
-  assert(heldPresetAction == 36);
+  assert(heldPresetAction == PRESET_STORE_MENU);
   setPresetPin(false, 1000); setPresetPin(true, 21000);
   runAfter(810000);
   assert(activePreset == 2 && heldPresetAction == -1 && EEPROM.commits == 2);
@@ -139,7 +139,7 @@ int main() {
   // Both scales and both octave settings survive a restart; envelopes are not stored.
   presetBank = {};
   presetBankPersisted = false;
-  pendingPresetAdvances = 0;
+  pendingClockPulses = 0;
   setup();
   assert(activePreset == 0 && presetBank.occupied == 5);
   assert(presetBank.slots[2].channel1 == 4 && presetBank.slots[2].channel2 == 16);
@@ -150,24 +150,26 @@ int main() {
 
   // Delete an occupied slot, skip it thereafter, and protect the final slot.
   selectedPreset = 2;
-  encoderPress(37, 810);
+  encoderPress(PRESET_CLEAR_MENU, 810);
   assert(presetBank.occupied == 1 && EEPROM.commits == 3);
   selectedPreset = 0;
-  encoderPress(37, 810);
+  encoderPress(PRESET_CLEAR_MENU, 810);
   assert(presetBank.occupied == 1 && EEPROM.commits == 3);
 
   // Simulate a retained version-1 bank plus valid old global octave settings.
-  uint8_t legacyBank[PRESET_BANK_BYTES];
-  encodePresetBank(presetBank, legacyBank);
-  legacyBank[2] = 1;
+  uint8_t legacyBank[LEGACY_PRESET_BANK_BYTES] = {'S', 'P', 1};
+  legacyBank[3] = uint8_t(presetBank.occupied);
+  legacyBank[4] = uint8_t(presetBank.occupied >> 8);
   for (uint8_t slot = 0; slot < SCALE_PRESET_COUNT; ++slot) {
-    legacyBank[5 + slot * 4 + 1] &= 0x0F;
-    legacyBank[5 + slot * 4 + 3] &= 0x0F;
+    legacyBank[5 + slot * 4] = uint8_t(presetBank.slots[slot].channel1);
+    legacyBank[5 + slot * 4 + 1] = uint8_t(presetBank.slots[slot].channel1 >> 8);
+    legacyBank[5 + slot * 4 + 2] = uint8_t(presetBank.slots[slot].channel2);
+    legacyBank[5 + slot * 4 + 3] = uint8_t(presetBank.slots[slot].channel2 >> 8);
   }
-  uint16_t crc = presetChecksum(legacyBank, PRESET_BANK_BYTES - 2);
-  legacyBank[PRESET_BANK_BYTES - 2] = uint8_t(crc);
-  legacyBank[PRESET_BANK_BYTES - 1] = uint8_t(crc >> 8);
-  for (uint8_t n = 0; n < PRESET_BANK_BYTES; ++n)
+  uint16_t crc = presetChecksum(legacyBank, LEGACY_PRESET_BANK_BYTES - 2);
+  legacyBank[LEGACY_PRESET_BANK_BYTES - 2] = uint8_t(crc);
+  legacyBank[LEGACY_PRESET_BANK_BYTES - 1] = uint8_t(crc >> 8);
+  for (uint8_t n = 0; n < LEGACY_PRESET_BANK_BYTES; ++n)
     EEPROM.write(PRESET_EEPROM_BASE + n, legacyBank[n]);
   const uint8_t legacySettings[15] = {0, 1, 0, 1, 0, 1, 4, 2, 6, 1, 1, 1, 3, 2, 2};
   for (uint8_t n = 0; n < 15; ++n) EEPROM.write(n, legacySettings[n]);
@@ -177,8 +179,8 @@ int main() {
   assert(presetBankPersisted && activePreset == 0 && presetBank.occupied == 1);
   assert(oct1 == 1 && oct2 == 3 && note1[0] && note2[0]);
   assert(EEPROM.commits == 4); // Migration alone does not write flash.
-  encoderPress(36, 810);
-  assert(EEPROM.commits == 5 && EEPROM.read(PRESET_EEPROM_BASE + 2) == 2);
+  encoderPress(PRESET_STORE_MENU, 810);
+  assert(EEPROM.commits == 5 && EEPROM.read(PRESET_EEPROM_BASE + 2) == 3);
   for (uint8_t n = 0; n < 15; ++n) assert(EEPROM.read(n) == legacySettings[n]);
   presetBank = {}; presetBankPersisted = false;
   setup();
@@ -192,10 +194,96 @@ int main() {
   CV_out1 = CV_out2 = 37 * 68.25f; // C#3.
   i = 1;
   render("tmp/quantizer-tests/preset-keyboard.pbm");
-  i = 34; selectedPreset = 15; presetMessage = nullptr;
+  i = PRESET_SLOT_MENU; selectedPreset = 15; presetMessage = nullptr;
   render("tmp/quantizer-tests/preset-menu.pbm");
-  for (int menu = 28; menu <= 37; ++menu) {
+  for (int menu = 28; menu <= LAST_MENU; ++menu) {
     i = menu; OLED_display(); assert(display.textFits);
   }
+  // Each chromatic menu item must highlight its own circle in either channel.
+  const int circleX[12] = {5, 10, 15, 20, 25, 35, 40, 45, 50, 55, 60, 65};
+  const int circleY[12] = {18, 6, 18, 6, 18, 18, 6, 18, 6, 18, 6, 18};
+  auto pixel = [](int x, int y) {
+    return (display.buffer[x + (y / 8) * 128] >> (y % 8)) & 1U;
+  };
+  for (int channel = 0; channel < 2; ++channel) {
+    for (int note = 0; note < 12; ++note) {
+      for (int enabled = 0; enabled <= 1; ++enabled) {
+        unpackScale(enabled ? (1U << note) : 0, note1);
+        unpackScale(enabled ? (1U << note) : 0, note2);
+        i = channel * 14 + note;
+        OLED_display();
+        assert(display.textFits && display.graphicsFit);
+        int x = circleX[note], y = channel * SECOND_CHANNEL_Y + circleY[note];
+        assert(pixel(x, y) == unsigned(enabled)); // Filled / empty centre.
+        assert(pixel(x, y - 3));                 // Note's outline.
+        assert(pixel(x, y - 5));                 // Selection ring.
+        assert(!pixel(x, y - 4));                // Gap between note and ring.
+      }
+    }
+  }
+  // Pitch refresh preserves the circles, chord labels and combined-scale footer.
+  unpackScale(0xAB5, note1); // C major.
+  unpackScale(0x5AD, note2); // C natural minor.
+  i = 7;
+  CV_out1 = 36 * 68.25f;
+  CV_out2 = 43 * 68.25f;
+  OLED_display();
+  uint8_t beforeRefresh[sizeof display.buffer];
+  std::memcpy(beforeRefresh, display.buffer, sizeof beforeRefresh);
+  Wire.record = true;
+  Wire.transmissions.clear();
+  CV_out1 = 37 * 68.25f;
+  CV_out2 = 44 * 68.25f;
+  fakeTime += NOTE_DISPLAY_INTERVAL_MS * 1000;
+  updateOutputNotes();
+  assert(display.textFits && display.graphicsFit);
+  assert(displayedNote1 == 37 && displayedNote2 == 44);
+  assert(Wire.transmissions.size() == 5);
+  const auto &topCommand = Wire.transmissions[0].bytes;
+  const auto &bottomCommand = Wire.transmissions[2].bytes;
+  assert(topCommand.size() == 7 && bottomCommand.size() == 7);
+  assert(topCommand[2] == NOTE_STATUS_X && topCommand[3] == NOTE_STATUS_X + NOTE_STATUS_WIDTH - 1);
+  assert(topCommand[5] == 0 && topCommand[6] == 0);
+  assert(bottomCommand[5] == 3 && bottomCommand[6] == 4);
+  for (int x = 0; x < 128; ++x) {
+    if (x >= NOTE_STATUS_X && x < NOTE_STATUS_X + NOTE_STATUS_WIDTH) continue;
+    for (int page = 0; page < 8; ++page)
+      assert(display.buffer[page * 128 + x] == beforeRefresh[page * 128 + x]);
+  }
+  // A dirty-badge update sends only the bottom-left footer window.
+  presetBank.slots[activePreset] = {packScale(note1), packScale(note2), uint8_t(oct1), uint8_t(oct2)};
+  presetBankPersisted = true;
+  Wire.transmissions.clear();
+  fakeTime += NOTE_DISPLAY_INTERVAL_MS * 1000;
+  updateOutputNotes();
+  assert(Wire.transmissions.size() == 2);
+  const auto &footerCommand = Wire.transmissions[0].bytes;
+  assert(footerCommand[2] == PRESET_BADGE_X && footerCommand[3] == PRESET_BADGE_X + 17);
+  assert(footerCommand[5] == 7 && footerCommand[6] == 7);
+  Wire.record = false;
+  for (int menu = 0; menu <= LAST_MENU; ++menu) {
+    i = menu; OLED_display();
+    assert(display.textFits && display.graphicsFit);
+  }
+  i = 7;
+  render("tmp/quantizer-tests/note-circles.pbm");
+  // Exercise the longest chord labels and scale footers at maximum bar widths.
+  atk1 = atk2 = dcy1 = dcy2 = 26;
+  for (uint16_t mask = 0; mask < 4096; ++mask) {
+    unpackScale(mask, note1);
+    unpackScale(mask, note2);
+    OLED_display();
+    assert(display.textFits && display.graphicsFit);
+  }
+  unpackScale((1<<0)|(1<<4)|(1<<7)|(1<<11), note1); // C major seventh.
+  unpackScale((1<<2)|(1<<5)|(1<<9), note2);         // D minor.
+  CV_out1 = 36 * 68.25f;
+  CV_out2 = 38 * 68.25f;
+  atk1 = 4; dcy1 = 10; atk2 = 6; dcy2 = 12;
+  render("tmp/quantizer-tests/harmony-display.pbm");
+  // The user's example: C major on CH1 plus D and B on CH2.
+  unpackScale((1<<0)|(1<<4)|(1<<7), note1);
+  unpackScale((1<<2)|(1<<11), note2);
+  render("tmp/quantizer-tests/smart-scale-display.pbm");
   std::puts("PASS: actual sketch under simulated GPIO/ADC/EEPROM: long-press store/clear, per-channel octave store/recall, all 25 octave pairs at fixed CV, octave dirty flags, unchanged envelope/sensitivity settings, D7-only advance, queued edges, zero flash writes during cycling, restart persistence, and OLED text layout.");
 }

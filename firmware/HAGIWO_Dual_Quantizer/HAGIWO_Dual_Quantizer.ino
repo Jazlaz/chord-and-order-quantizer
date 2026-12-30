@@ -1,6 +1,9 @@
 #include <FlashAsEEPROM.h>//flash memory use as eeprom
 #include "quantizer_logic.h"
+#include "cv_slide.h"
+#include "output_calibration.h"
 #include "scale_presets.h"
+#include "harmony_labels.h"
 //Display setting
 #include <Adafruit_SSD1306.h>
 #include <Adafruit_GFX.h>
@@ -12,10 +15,16 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 //Rotery encoder setting
 #define  ENCODER_OPTIMIZE_INTERRUPTS //counter measure of noise
 #include <Encoder.h>
-Encoder myEnc(6, 3);//rotery encoder library setting
+Encoder myEnc(3, 6); // Swap A/B inputs to reverse encoder rotation.
 float oldPosition  = -999;//rotery encoder library setting
 float newPosition = -999;//rotery encoder library setting
 int i = 1;
+const int CLOCK_MODE_MENU = 34;
+const int PRESET_SLOT_MENU = 35, PRESET_LOAD_MENU = 36;
+const int PRESET_STORE_MENU = 37, PRESET_CLEAR_MENU = 38;
+const int LAST_MENU = PRESET_CLEAR_MENU;
+const uint8_t CLOCK_PRESET = 0, CLOCK_SAMPLE = 1;
+uint8_t clockMode = CLOCK_PRESET, savedClockMode = CLOCK_PRESET;
 
 byte mode = 0; //0=select,1=atk1,2=dcy1,3=atk2,4=dcy2,5=preset-slot selection
 
@@ -36,7 +45,7 @@ int ad2 = 0;//PWM DUTY reference
 bool ad_trg1 = 0;
 bool ad_trg2 = 0;
 int atk1, atk2, dcy1, dcy2; //attack time,decay time
-bool sync1, sync2; //0=envelope off, 1=sync with note change; D7 advances presets.
+bool sync1, sync2; //0=envelope off, 1=sync with quantized target changes.
 int sens1, sens2, oct1, oct2; //sens = AD input attn,amp.oct=octave shift
 
 //CV setting
@@ -46,21 +55,27 @@ uint8_t quantizerCount1 = 0, quantizerCount2 = 0;
 bool forceQuantize1 = true, forceQuantize2 = true;
 bool note1[12];//1=note valid,0=note invalid
 bool note2[12];
+uint16_t slide1 = 0, slide2 = 0;
+SlideQuantizer slideQuantizer1, slideQuantizer2;
 byte note_str1, note_str11, note_str2, note_str22;
 
-// Presets contain both 12-note scale masks and each channel's octave setting.
+// Presets contain both scale masks, octave settings and per-note slide masks.
 // Envelopes, sensitivity and calibration remain independent of the slots.
 ScalePresetBank presetBank = {};
 const int PRESET_EEPROM_BASE = 32; // Leave the old settings region untouched.
+const int CLOCK_MODE_EEPROM_BASE = PRESET_EEPROM_BASE + PRESET_BANK_BYTES;
 uint8_t activePreset = 0, selectedPreset = 0;
 bool presetBankPersisted = false;
-volatile PresetAdvanceInput presetInput;
-volatile uint16_t pendingPresetAdvances = 0;
+volatile PresetAdvanceInput clockInput;
+volatile uint16_t pendingClockPulses = 0;
 bool encoderButtonRaw = true, encoderButtonStable = true;
 unsigned long encoderButtonChanged = 0;
 int heldPresetAction = -1;
 unsigned long heldPresetStarted = 0;
 bool heldPresetDone = false;
+int heldNoteAction = -1;
+unsigned long heldNoteStarted = 0;
+bool heldNoteDone = false;
 const char *presetMessage = nullptr;
 unsigned long presetMessageStarted = 0;
 
@@ -78,7 +93,9 @@ bool presetEdited() {
  return !presetBankPersisted || packScale(note1) != presetBank.slots[activePreset].channel1 ||
         packScale(note2) != presetBank.slots[activePreset].channel2 ||
         oct1 != presetBank.slots[activePreset].octave1 ||
-        oct2 != presetBank.slots[activePreset].octave2;
+        oct2 != presetBank.slots[activePreset].octave2 ||
+        slide1 != presetBank.slots[activePreset].slide1 ||
+        slide2 != presetBank.slots[activePreset].slide2 || clockMode != savedClockMode;
 }
 
 void showPresetMessage(const char *message) {
@@ -103,30 +120,45 @@ void loadPreset(uint8_t slot) {
    heldPresetAction = -1;
    heldPresetDone = true;
  }
+ heldNoteAction = -1; // A held note must not edit a newly recalled preset.
  unpackScale(presetBank.slots[slot].channel1, note1);
  unpackScale(presetBank.slots[slot].channel2, note2);
  oct1 = presetBank.slots[slot].octave1;
  oct2 = presetBank.slots[slot].octave2;
+ slide1 = presetBank.slots[slot].slide1;
+ slide2 = presetBank.slots[slot].slide2;
  activePreset = selectedPreset = slot;
  rebuildScales();
  disp_reflesh = true;
 }
 
-void presetInputChanged() {
- if (presetInput.transition(digitalRead(7) == HIGH, (uint32_t)micros())) {
-   if (pendingPresetAdvances < 65535) ++pendingPresetAdvances;
+void clockInputChanged() {
+ if (clockInput.transition(digitalRead(7) == HIGH, (uint32_t)micros())) {
+   if (pendingClockPulses < 65535) ++pendingClockPulses;
  }
 }
 
-void servicePresetInput() {
+bool serviceClockInput() {
  noInterrupts();
- bool advance = pendingPresetAdvances != 0;
- if (advance) --pendingPresetAdvances;
+ bool pulse = pendingClockPulses != 0;
+ if (clockMode == CLOCK_SAMPLE) pendingClockPulses = 0;
+ else if (pulse) --pendingClockPulses;
  interrupts();
- if (advance) {
+ if (pulse && clockMode == CLOCK_PRESET) {
    int next = nextScalePreset(presetBank, activePreset);
    if (next >= 0) loadPreset((uint8_t)next);
  }
+ return pulse && clockMode == CLOCK_SAMPLE;
+}
+
+void setClockMode(uint8_t value) {
+ if (value > CLOCK_SAMPLE || value == clockMode) return;
+ noInterrupts();
+ pendingClockPulses = 0; // Old pulses must not acquire a different purpose.
+ clockMode = value;
+ interrupts();
+ if (clockMode == CLOCK_PRESET) forceQuantize1 = forceQuantize2 = true;
+ disp_reflesh = true;
 }
 
 bool encoderButtonPressed() {
@@ -142,14 +174,66 @@ bool encoderButtonPressed() {
  return false;
 }
 
+bool isNoteSelection(int selection) {
+ return (selection >= 0 && selection <= 11) ||
+        (selection >= 14 && selection <= 25);
+}
+
+void editSelectedNote(int selection, bool toggleSlide) {
+ bool channel1 = selection <= 11;
+ uint8_t note = channel1 ? selection : selection - 14;
+ bool *notes = channel1 ? note1 : note2;
+ uint16_t &slides = channel1 ? slide1 : slide2;
+ uint16_t bit = 1U << note;
+ bool wasEnabled = notes[note];
+ if (toggleSlide) {
+   if (!wasEnabled) { notes[note] = true; slides |= bit; }
+   else slides ^= bit;
+ } else {
+   notes[note] = !notes[note];
+   slides &= uint16_t(~bit);
+ }
+ if (notes[note] != wasEnabled) {
+   if (channel1) {
+     quantizerCount1 = buildQuantizerTable(note1, cv_qnt_thr_buf1);
+     forceQuantize1 = true;
+   } else {
+     quantizerCount2 = buildQuantizerTable(note2, cv_qnt_thr_buf2);
+     forceQuantize2 = true;
+   }
+ }
+ disp_reflesh = true;
+}
+
+void serviceHeldNoteAction() {
+ if (heldNoteAction < 0) return;
+ if (i != heldNoteAction || mode != 0) {
+   heldNoteAction = -1;
+   return;
+ }
+ if (encoderButtonStable) {
+   if (!heldNoteDone) editSelectedNote(heldNoteAction, false);
+   heldNoteAction = -1;
+ } else if (!encoderButtonRaw && !heldNoteDone && millis() - heldNoteStarted >= 800) {
+   editSelectedNote(heldNoteAction, true);
+   heldNoteDone = true;
+ }
+}
+
 void writePresetBank() {
  uint8_t bytes[PRESET_BANK_BYTES];
  encodePresetBank(presetBank, bytes);
  for (uint8_t n = 0; n < PRESET_BANK_BYTES; ++n) {
    EEPROM.write(PRESET_EEPROM_BASE + n, bytes[n]);
  }
+ // Global setting, separate from the unchanged version-3 preset bank.
+ EEPROM.write(CLOCK_MODE_EEPROM_BASE, 'C');
+ EEPROM.write(CLOCK_MODE_EEPROM_BASE + 1, 'K');
+ EEPROM.write(CLOCK_MODE_EEPROM_BASE + 2, clockMode);
+ EEPROM.write(CLOCK_MODE_EEPROM_BASE + 3, uint8_t(~clockMode));
  EEPROM.commit(); // Only explicit STORE/CLEAR actions write flash.
  presetBankPersisted = true;
+ savedClockMode = clockMode;
 }
 
 void serviceHeldPresetAction() {
@@ -161,7 +245,7 @@ void serviceHeldPresetAction() {
  }
  if (heldPresetDone || millis() - heldPresetStarted < 800) return;
  heldPresetDone = true;
- if (heldPresetAction == 36) {
+ if (heldPresetAction == PRESET_STORE_MENU) {
    save();
  } else {
    if (!presetOccupied(presetBank, selectedPreset)) {
@@ -182,26 +266,96 @@ void serviceHeldPresetAction() {
  }
 }
 
-void drawPresetBadge(uint8_t y) {
- // Tiny 3x5 font: P01* fits the same 18-pixel gap as the note label.
- static const uint8_t glyphs[12][5] = {
-   {7,5,5,5,7}, {2,6,2,2,7}, {7,1,7,4,7}, {7,1,7,1,7},
-   {5,5,7,1,1}, {7,4,7,1,7}, {7,4,7,5,7}, {7,1,1,1,1},
-   {7,5,7,5,7}, {7,5,7,1,7}, {7,5,7,4,4}, {0,5,2,5,0}
+const uint8_t NOTE_STATUS_X = 76;
+const uint8_t NOTE_STATUS_WIDTH = 18;
+
+const uint8_t SECOND_CHANNEL_Y = 28;
+const uint8_t CHORD_LABEL_X = 72;
+const uint8_t CHORD_LABEL_WIDTH = 37;
+const uint8_t ENVELOPE_LABEL_X = 110;
+const uint8_t ENVELOPE_LABEL_WIDTH = 18;
+const uint8_t PRESET_BADGE_X = 0;
+const uint8_t SCALE_LABEL_X = 26;
+
+void drawTinyText(int x, int y, const char *text) {
+ struct Glyph { char character; uint8_t rows[5]; };
+ static const Glyph font[] = {
+   {'0',{7,5,5,5,7}}, {'1',{2,6,2,2,7}}, {'2',{7,1,7,4,7}},
+   {'3',{7,1,7,1,7}}, {'4',{5,5,7,1,1}}, {'5',{7,4,7,1,7}},
+   {'6',{7,4,7,5,7}}, {'7',{7,1,1,1,1}}, {'8',{7,5,7,5,7}},
+   {'9',{7,5,7,1,7}}, {'A',{2,5,7,5,5}}, {'B',{6,5,6,5,6}},
+   {'C',{7,4,4,4,7}}, {'D',{6,5,5,5,6}}, {'E',{7,4,6,4,7}},
+   {'F',{7,4,6,4,4}}, {'G',{7,4,5,5,7}}, {'M',{5,7,7,5,5}},
+   {'P',{7,5,7,4,4}}, {'m',{0,0,7,7,5}}, {'a',{0,3,5,7,5}},
+   {'b',{4,4,6,5,6}}, {'d',{1,1,3,5,3}}, {'e',{0,2,5,6,3}},
+   {'i',{2,0,2,2,2}}, {'n',{0,0,6,5,5}}, {'o',{0,0,7,5,7}},
+   {'s',{0,3,4,2,6}}, {'t',{2,7,2,2,3}}, {'u',{0,0,5,5,7}},
+   {'#',{5,7,5,7,5}}, {'?',{6,1,2,0,2}}, {'+',{0,2,7,2,0}},
+   {'*',{0,5,2,5,0}}
  };
- uint8_t number = activePreset + 1;
- uint8_t symbols[] = {10, uint8_t(number / 10), uint8_t(number % 10), 11};
- display.fillRect(32, y, 18, 5, BLACK);
- uint8_t count = presetEdited() ? 4 : 3;
- for (uint8_t symbol = 0; symbol < count; ++symbol) {
-   for (uint8_t row = 0; row < 5; ++row) {
-     for (uint8_t column = 0; column < 3; ++column) {
-       if (glyphs[symbols[symbol]][row] & (1U << (2 - column))) {
-         display.drawPixel(33 + symbol * 4 + column, y + row, WHITE);
+ while (*text) {
+   for (const Glyph &glyph : font) {
+     if (glyph.character != *text) continue;
+     for (uint8_t row = 0; row < 5; ++row) {
+       for (uint8_t column = 0; column < 3; ++column) {
+         if (glyph.rows[row] & (1U << (2 - column)))
+           display.drawPixel(x + column, y + row, WHITE);
        }
      }
+     break;
    }
+   x += 4;
+   ++text;
  }
+}
+
+void drawPresetBadge(uint8_t y) {
+ char label[5];
+ snprintf(label, sizeof label, "P%02u%s", unsigned(activePreset + 1),
+          presetEdited() ? "*" : "");
+ display.fillRect(PRESET_BADGE_X, y, 18, 5, BLACK);
+ drawTinyText(PRESET_BADGE_X + 1, y, label);
+}
+
+void drawChordLabel(const bool *notes, uint8_t rowY) {
+ char label[8];
+ formatChordLabel(packScale(notes), label, sizeof label);
+ int length = strlen(label);
+ display.fillRect(CHORD_LABEL_X, rowY + 13, CHORD_LABEL_WIDTH, 8, BLACK);
+ if (!length) return;
+ // Match the played-note font. Only the longest names need tighter spacing.
+ int advance = length > 6 ? 5 : 6;
+ int width = (length - 1) * advance + 5;
+ int x = NOTE_STATUS_X + (NOTE_STATUS_WIDTH - width) / 2;
+ x = constrain(x, CHORD_LABEL_X, CHORD_LABEL_X + CHORD_LABEL_WIDTH - width);
+ display.setTextSize(1);
+ for (int letter = 0; letter < length; ++letter) {
+   char character[] = {label[letter], '\0'};
+   display.setCursor(x + letter * advance, rowY + 13);
+   display.print(character);
+ }
+ display.setTextSize(1);
+}
+
+void drawEnvelopeParameter(const char *label, int value, uint8_t y,
+                           bool selected, bool editing) {
+ display.setTextSize(1);
+ display.setCursor(ENVELOPE_LABEL_X, y);
+ display.print(label);
+ if (selected)
+   display.fillRect(ENVELOPE_LABEL_X, y + 7, ENVELOPE_LABEL_WIDTH, editing ? 2 : 1, WHITE);
+ int barWidth = 1 + (value - 1) * (ENVELOPE_LABEL_WIDTH - 1) / 25;
+ display.fillRoundRect(ENVELOPE_LABEL_X, y + 9, barWidth, 3, 1, WHITE);
+}
+
+void drawHarmonyFooter() {
+ char label[12];
+ formatCombinedScaleLabel(packScale(note1), packScale(note2), label, sizeof label);
+ display.fillRect(0, 56, SCREEN_WIDTH, 8, BLACK);
+ drawPresetBadge(57);
+ display.setCursor(SCALE_LABEL_X, 56);
+ display.print("Scale:");
+ display.print(label);
 }
 
 int outputSemitone(float dacValue) {
@@ -215,37 +369,39 @@ void drawOutputNote(float dacValue, uint8_t y) {
  int semitone = outputSemitone(dacValue);
  const char *name = names[semitone % 12];
  int textWidth = (name[1] == '#' ? 3 : 2) * 6;
- // The gap between D# (ends at x=31) and F# (starts at x=50).
- display.fillRect(32, y, 18, 8, BLACK);
+ // Keep pitch text inside the dedicated status column.
+ display.fillRect(NOTE_STATUS_X, y, NOTE_STATUS_WIDTH, 8, BLACK);
  display.setTextSize(1);
  display.setTextColor(WHITE);
- display.setCursor(32 + (18 - textWidth) / 2, y);
+ display.setCursor(NOTE_STATUS_X + (NOTE_STATUS_WIDTH - textWidth) / 2, y);
  display.print(name);
  display.print(semitone / 12);
 }
 
-void sendNoteWindow(uint8_t y) {
- // Transfer only the two affected 8-pixel pages, preserving nearby keys.
- uint8_t firstPage = y / 8;
- uint8_t lastPage = (y + 7) / 8;
+void sendDisplayWindow(uint8_t x, uint8_t width, uint8_t firstPage, uint8_t lastPage) {
  uint8_t *buffer = display.getBuffer();
- Wire.setClock(400000UL); // Same transfer speed used by display.display().
+ Wire.setClock(400000UL);
  Wire.beginTransmission(OLED_ADDRESS);
- Wire.write((uint8_t)0x00); // SSD1306 command stream.
+ Wire.write((uint8_t)0x00);
  Wire.write((uint8_t)SSD1306_COLUMNADDR);
- Wire.write((uint8_t)32);
- Wire.write((uint8_t)49);
+ Wire.write(x);
+ Wire.write(uint8_t(x + width - 1));
  Wire.write((uint8_t)SSD1306_PAGEADDR);
  Wire.write(firstPage);
  Wire.write(lastPage);
  Wire.endTransmission();
- for (uint8_t page = firstPage; page <= lastPage; page++) {
+ for (uint8_t page = firstPage; page <= lastPage; ++page) {
    Wire.beginTransmission(OLED_ADDRESS);
-   Wire.write((uint8_t)0x40); // SSD1306 display data.
-   Wire.write(buffer + page * SCREEN_WIDTH + 32, (size_t)18);
+   Wire.write((uint8_t)0x40);
+   Wire.write(buffer + page * SCREEN_WIDTH + x, size_t(width));
    Wire.endTransmission();
  }
- Wire.setClock(100000UL); // Restore the sketch/library's normal bus speed.
+ Wire.setClock(100000UL);
+}
+
+void sendNoteWindow(uint8_t y) {
+ // Pitch changes refresh their own columns without touching chord labels.
+ sendDisplayWindow(NOTE_STATUS_X, NOTE_STATUS_WIDTH, y / 8, (y + 7) / 8);
 }
 
 void updateOutputNotes() {
@@ -256,17 +412,19 @@ void updateOutputNotes() {
  int noteCH1 = outputSemitone(CV_out1);
  int noteCH2 = outputSemitone(CV_out2);
  bool badgeChanged = displayedPreset != activePreset || displayedPresetDirty != presetEdited();
- if (noteCH1 != displayedNote1 || badgeChanged) {
+ if (noteCH1 != displayedNote1) {
    drawOutputNote(CV_out1, 0);
-   drawPresetBadge(8);
-   sendNoteWindow(3);
+   sendNoteWindow(0);
    displayedNote1 = noteCH1;
  }
- if (noteCH2 != displayedNote2 || badgeChanged) {
-   drawOutputNote(CV_out2, 34);
-   drawPresetBadge(42);
-   sendNoteWindow(37);
+ if (noteCH2 != displayedNote2) {
+   drawOutputNote(CV_out2, SECOND_CHANNEL_Y);
+   sendNoteWindow(SECOND_CHANNEL_Y);
    displayedNote2 = noteCH2;
+ }
+ if (badgeChanged) {
+   drawPresetBadge(57);
+   sendDisplayWindow(PRESET_BADGE_X, 18, 7, 7);
  }
  displayedPreset = activePreset;
  displayedPresetDirty = presetEdited();
@@ -276,7 +434,7 @@ void updateOutputNotes() {
 void setup() {
  analogWriteResolution(10);
  analogReadResolution(12);
- pinMode(7, INPUT); //Preset advance; external 100 kOhm from D7 to GND.
+ pinMode(7, INPUT); //CLOCK IN; external 100 kOhm from D7 to GND.
  pinMode(8, INPUT);//IN1
  pinMode(9, INPUT);//IN2
  pinMode(10, INPUT_PULLUP);//push sw
@@ -295,6 +453,19 @@ void setup() {
  sync1 = sync2 = true;
  oct1 = oct2 = 2;
  sens1 = sens2 = 2;
+ slide1 = slide2 = 0;
+ slideQuantizer1 = SlideQuantizer();
+ slideQuantizer2 = SlideQuantizer();
+ CV_out1 = CV_out2 = 0;
+ clockMode = CLOCK_PRESET;
+ if (EEPROM.isValid() && EEPROM.read(CLOCK_MODE_EEPROM_BASE) == 'C' &&
+     EEPROM.read(CLOCK_MODE_EEPROM_BASE + 1) == 'K') {
+   uint8_t storedMode = EEPROM.read(CLOCK_MODE_EEPROM_BASE + 2);
+   if (storedMode <= CLOCK_SAMPLE &&
+       EEPROM.read(CLOCK_MODE_EEPROM_BASE + 3) == uint8_t(~storedMode)) clockMode = storedMode;
+ }
+ savedClockMode = clockMode;
+ heldNoteAction = -1;
  note_str1 = note_str2 = 1; // C-only starting scales.
  note_str11 = note_str22 = 0;
  // Read legacy settings only when every old numeric field is valid.
@@ -349,12 +520,13 @@ void setup() {
    }
  }
  // Start both DACs at a defined voltage, even if a scale is empty.
- intDAC(CV_out1);
- MCP(CV_out2);
+ intDAC(CV1_OUTPUT.code(CV_out1));
+ MCP(CV2_OUTPUT.code(CV_out2));
  encoderButtonRaw = encoderButtonStable = digitalRead(10) == HIGH;
  encoderButtonChanged = millis();
- presetInput.begin(digitalRead(7) == HIGH, (uint32_t)micros());
- attachInterrupt(digitalPinToInterrupt(7), presetInputChanged, CHANGE);
+ pendingClockPulses = 0;
+ clockInput.begin(digitalRead(7) == HIGH, (uint32_t)micros());
+ attachInterrupt(digitalPinToInterrupt(7), clockInputChanged, CHANGE);
 }
 
 void loop() {
@@ -362,7 +534,9 @@ void loop() {
  old_CV_out2 = CV_out2;
  old_AD_CH1 = AD_CH1;
  old_AD_CH2 = AD_CH2;
- servicePresetInput(); // Load before calculating this loop's pitch outputs.
+ float oldTarget1 = slideQuantizer1.target;
+ float oldTarget2 = slideQuantizer2.target;
+ bool samplePulse = serviceClockInput(); // Preset loads precede pitch calculation.
 
  //-------------------------------Rotery endoder--------------------------
  newPosition = myEnc.read();
@@ -373,7 +547,7 @@ void loop() {
      case 0:
        i = i - 1;
        if (i < 0) {
-         i = 37;
+         i = LAST_MENU;
        }
        break;
      case 1:
@@ -399,7 +573,7 @@ void loop() {
    switch (mode) {
      case 0:
        i = i + 1;
-       if (37 < i) {
+       if (LAST_MENU < i) {
          i = 0;
        }
        break;
@@ -420,7 +594,7 @@ void loop() {
        break;
    }
  }
- i = constrain(i, 0, 37);
+ i = constrain(i, 0, LAST_MENU);
  atk1 = constrain(atk1, 1, 26);
  dcy1 = constrain(dcy1, 1, 26);
  atk2 = constrain(atk2, 1, 26);
@@ -430,20 +604,16 @@ void loop() {
  //-----------------PUSH SW------------------------------------
  if (encoderButtonPressed()) {
    disp_reflesh = 1;
-   if (i == 36 || i == 37) {
+   if (i == PRESET_STORE_MENU || i == PRESET_CLEAR_MENU) {
      heldPresetAction = i;
      heldPresetStarted = millis();
      heldPresetDone = false;
    }
-   else if (i <= 11 && i >= 0 && mode == 0) {
-     note1[i] = !note1[i];
-     quantizerCount1 = buildQuantizerTable(note1, cv_qnt_thr_buf1);
-     forceQuantize1 = true;
-   }
-   else if (i >= 14 && i <= 25 && mode == 0) {
-     note2[i - 14] = !note2[i - 14];
-     quantizerCount2 = buildQuantizerTable(note2, cv_qnt_thr_buf2);
-     forceQuantize2 = true;
+   else if (isNoteSelection(i) && mode == 0) {
+     // Delay the short-click action until release, preserving a held note.
+     heldNoteAction = i;
+     heldNoteStarted = millis();
+     heldNoteDone = false;
    }
    else if (i == 12 && mode == 0) { //CH1 atk setting
      mode = 1;//atk1 setting
@@ -503,14 +673,18 @@ void loop() {
        sens2 = 0;
      }
    }
-   else if (i == 34) {
+   else if (i == CLOCK_MODE_MENU) {
+     setClockMode(clockMode == CLOCK_PRESET ? CLOCK_SAMPLE : CLOCK_PRESET);
+   }
+   else if (i == PRESET_SLOT_MENU) {
      mode = (mode == 5) ? 0 : 5;
    }
-   else if (i == 35) {
+   else if (i == PRESET_LOAD_MENU) {
      loadPreset(selectedPreset);
    }
 
  }
+ serviceHeldNoteAction();
  serviceHeldPresetAction();
  if (presetMessage != nullptr && millis() - presetMessageStarted >= 1500) {
    presetMessage = nullptr;
@@ -518,23 +692,22 @@ void loop() {
  }
 
  //-------------------------------Analog read and qnt setting--------------------------
+ bool updateTarget = clockMode == CLOCK_PRESET || samplePulse;
  AD_CH1 = analogRead(8) / 4 * AD_CH1_calb; //12bit to 10bit
  AD_CH1 = AD_CH1 * (8 + sens1 * 3) / 10; //sens setting
- if (forceQuantize1 || abs(old_AD_CH1 - AD_CH1) > 10) {
-   CV_out1 = quantizeCV(AD_CH1, cv_qnt_thr_buf1, quantizerCount1, oct1, CV_out1);
-   forceQuantize1 = false;
- }
+ CV_out1 = slideQuantizer1.process(AD_CH1, cv_qnt_thr_buf1, quantizerCount1,
+              oct1, slide1, (uint32_t)micros(), forceQuantize1, CV_out1, updateTarget);
+ if (updateTarget) forceQuantize1 = false;
 
  AD_CH2 = analogRead(9) / 4 * AD_CH2_calb; //12bit to 10bit
  AD_CH2 = AD_CH2 * (8 + sens2 * 3) / 10; //sens setting
- if (forceQuantize2 || abs(old_AD_CH2 - AD_CH2) > 10) {
-   CV_out2 = quantizeCV(AD_CH2, cv_qnt_thr_buf2, quantizerCount2, oct2, CV_out2);
-   forceQuantize2 = false;
- }
+ CV_out2 = slideQuantizer2.process(AD_CH2, cv_qnt_thr_buf2, quantizerCount2,
+              oct2, slide2, (uint32_t)micros(), forceQuantize2, CV_out2, updateTarget);
+ if (updateTarget) forceQuantize2 = false;
 
  //-------------------------------OUTPUT SETTING--------------------------
  //note sync trigger detect
- if (sync1 == 1 && old_CV_out1 != CV_out1) {
+ if (sync1 == 1 && quantizerCount1 && oldTarget1 != slideQuantizer1.target) {
    ad1 = 0;
    ad_trg1 = 1;
    gate_timer1 = micros();
@@ -542,7 +715,7 @@ void loop() {
      ad1 = 200; //no attack time
    }
  }
- if (sync2 == 1 && old_CV_out2 != CV_out2) {
+ if (sync2 == 1 && quantizerCount2 && oldTarget2 != slideQuantizer2.target) {
    ad2 = 0;
    ad_trg2 = 1;
    gate_timer2 = micros();
@@ -595,10 +768,10 @@ if ( gate_timer2 + (atk2 - 1) * (atk2 - 1) * 8UL <= micros() && ad_trg2 == 1 && 
 
  //DAC OUT
  if (old_CV_out1 != CV_out1) {
-   intDAC(CV_out1);
+   intDAC(CV1_OUTPUT.code(CV_out1));
  }
  if (old_CV_out2 != CV_out2) {
-   MCP(CV_out2);
+   MCP(CV2_OUTPUT.code(CV_out2));
  }
 
  //display out
@@ -612,220 +785,46 @@ if ( gate_timer2 + (atk2 - 1) * (atk2 - 1) * 8UL <= micros() && ad_trg2 == 1 && 
 
 
 //-----------------------------DISPLAY----------------------------------------
+void drawNoteCircles(const bool *notes, uint16_t slides, int selection, uint8_t rowY) {
+ // Chromatic indexing matches the encoder's existing note-toggle actions.
+ static const uint8_t noteX[12] = {5, 10, 15, 20, 25, 35, 40, 45, 50, 55, 60, 65};
+ static const uint8_t noteY[12] = {18, 6, 18, 6, 18, 18, 6, 18, 6, 18, 6, 18};
+ for (uint8_t note = 0; note < 12; ++note) {
+   int x = noteX[note];
+   int y = rowY + noteY[note];
+   if (notes[note]) display.fillCircle(x, y, 3, WHITE);
+   else display.drawCircle(x, y, 3, WHITE);
+   if (notes[note] && (slides & (1U << note))) {
+     // A five-pixel black wave fits within the existing white note circle.
+     display.drawPixel(x - 2, y, BLACK);
+     display.drawPixel(x - 1, y - 1, BLACK);
+     display.drawPixel(x, y, BLACK);
+     display.drawPixel(x + 1, y + 1, BLACK);
+     display.drawPixel(x + 2, y, BLACK);
+   }
+   if (selection == note) display.drawCircle(x, y, 5, WHITE);
+ }
+
+}
+
 void OLED_display() {
  display.clearDisplay();
  display.setTextSize(1);
  display.setTextColor(WHITE);
 
  if (i <= 27) {
-   if (note1[1] == 0) {
-     display.drawRoundRect(7, 0, 11, 13, 2, WHITE);
-   }
-   else if (note1[1] == 1) {
-     display.fillRoundRect(7, 0, 11, 13, 2, WHITE);
-   }
+   drawNoteCircles(note1, slide1, i, 0);
+   drawNoteCircles(note2, slide2, i - 14, SECOND_CHANNEL_Y);
 
-   if (note1[3] == 0) {
-     display.drawRoundRect(7 + 14 * 1, 0, 11, 13, 2, WHITE);
-   }
-   else if (note1[3] == 1) {
-     display.fillRoundRect(7 + 14 * 1, 0, 11, 13, 2, WHITE);
-   }
-
-   if (note1[6] == 0) {
-     display.drawRoundRect(8 + 14 * 3, 0, 11, 13, 2, WHITE);
-   }
-   else if (note1[6] == 1) {
-     display.fillRoundRect(8 + 14 * 3, 0, 11, 13, 2, WHITE);
-   }
-   if (note1[8] == 0) {
-     display.drawRoundRect(8 + 14 * 4, 0, 11, 13, 2, WHITE);
-   }
-   else if (note1[8] == 1) {
-     display.fillRoundRect(8 + 14 * 4, 0, 11, 13, 2, WHITE);
-   }
-   if (note1[10] == 0) {
-     display.drawRoundRect(8 + 14 * 5, 0, 11, 13, 2, WHITE);
-   }
-   else if (note1[10] == 1) {
-     display.fillRoundRect(8 + 14 * 5, 0, 11, 13, 2, WHITE);
-   }
-   if (note1[0] == 0) {
-     display.drawRoundRect(0, 15, 11, 13, 2, WHITE);
-   }
-   else if (note1[0] == 1) {
-     display.fillRoundRect(0, 15, 11, 13, 2, WHITE);
-   }
-   if (note1[2] == 0) {
-     display.drawRoundRect(0 + 14 * 1, 15, 11, 13, 2, WHITE);
-   }
-   else if (note1[2] == 1) {
-     display.fillRoundRect(0 + 14 * 1, 15, 11, 13, 2, WHITE);
-   }
-   if (note1[4] == 0) {
-     display.drawRoundRect(0 + 14 * 2, 15, 11, 13, 2, WHITE);
-   }
-   else if (note1[4] == 1) {
-     display.fillRoundRect(0 + 14 * 2, 15, 11, 13, 2, WHITE);
-   }
-   if (note1[5] == 0) {
-     display.drawRoundRect(0 + 14 * 3, 15, 11, 13, 2, WHITE);
-   }
-   else if (note1[5] == 1) {
-     display.fillRoundRect(0 + 14 * 3, 15, 11, 13, 2, WHITE);
-   }
-   if (note1[7] == 0) {
-     display.drawRoundRect(0 + 14 * 4, 15, 11, 13, 2, WHITE);
-   }
-   else if (note1[7] == 1) {
-     display.fillRoundRect(0 + 14 * 4, 15, 11, 13, 2, WHITE);
-   }
-   if (note1[9] == 0) {
-     display.drawRoundRect(0 + 14 * 5, 15, 11, 13, 2, WHITE);
-   }
-   else if (note1[9] == 1) {
-     display.fillRoundRect(0 + 14 * 5, 15, 11, 13, 2, WHITE);
-   }
-   if (note1[11] == 0) {
-     display.drawRoundRect(0 + 14 * 6, 15, 11, 13, 2, WHITE);
-   }
-   else if (note1[11] == 1) {
-     display.fillRoundRect(0 + 14 * 6, 15, 11, 13, 2, WHITE);
-   }
-
-
-   if (note2[1] == 0) {
-     display.drawRoundRect(7, 0 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[1] == 1) {
-     display.fillRoundRect(7, 0 + 34, 11, 13, 2, WHITE);
-   }
-
-   if (note2[3] == 0) {
-     display.drawRoundRect(7 + 14 * 1, 0 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[3] == 1) {
-     display.fillRoundRect(7 + 14 * 1, 0 + 34, 11, 13, 2, WHITE);
-   }
-
-   if (note2[6] == 0) {
-     display.drawRoundRect(8 + 14 * 3, 0 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[6] == 1) {
-     display.fillRoundRect(8 + 14 * 3, 0 + 34, 11, 13, 2, WHITE);
-   }
-   if (note2[8] == 0) {
-     display.drawRoundRect(8 + 14 * 4, 0 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[8] == 1) {
-     display.fillRoundRect(8 + 14 * 4, 0 + 34, 11, 13, 2, WHITE);
-   }
-   if (note2[10] == 0) {
-     display.drawRoundRect(8 + 14 * 5, 0 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[10] == 1) {
-     display.fillRoundRect(8 + 14 * 5, 0 + 34, 11, 13, 2, WHITE);
-   }
-   if (note2[0] == 0) {
-     display.drawRoundRect(0, 15 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[0] == 1) {
-     display.fillRoundRect(0, 15 + 34, 11, 13, 2, WHITE);
-   }
-   if (note2[2] == 0) {
-     display.drawRoundRect(0 + 14 * 1, 15 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[2] == 1) {
-     display.fillRoundRect(0 + 14 * 1, 15 + 34, 11, 13, 2, WHITE);
-   }
-   if (note2[4] == 0) {
-     display.drawRoundRect(0 + 14 * 2, 15 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[4] == 1) {
-     display.fillRoundRect(0 + 14 * 2, 15 + 34, 11, 13, 2, WHITE);
-   }
-   if (note2[5] == 0) {
-     display.drawRoundRect(0 + 14 * 3, 15 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[5] == 1) {
-     display.fillRoundRect(0 + 14 * 3, 15 + 34, 11, 13, 2, WHITE);
-   }
-   if (note2[7] == 0) {
-     display.drawRoundRect(0 + 14 * 4, 15 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[7] == 1) {
-     display.fillRoundRect(0 + 14 * 4, 15 + 34, 11, 13, 2, WHITE);
-   }
-   if (note2[9] == 0) {
-     display.drawRoundRect(0 + 14 * 5, 15 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[9] == 1) {
-     display.fillRoundRect(0 + 14 * 5, 15 + 34, 11, 13, 2, WHITE);
-   }
-   if (note2[11] == 0) {
-     display.drawRoundRect(0 + 14 * 6, 15 + 34, 11, 13, 2, WHITE);
-   }
-   else if (note2[11] == 1) {
-     display.fillRoundRect(0 + 14 * 6, 15 + 34, 11, 13, 2, WHITE);
-   }
-
-
-   //draw triangle
-   if (i <= 4) {
-     display.fillTriangle(5 + i * 7, 28, 2 + i * 7, 33, 8 + i * 7, 33, WHITE);
-   }
-   else if (i >= 5 && i <= 11) {
-     display.fillTriangle(12 + i * 7, 28, 9 + i * 7, 33, 15 + i * 7, 33, WHITE);
-   }
-   else if (i == 12 && mode == 0) {
-     display.drawTriangle(127, 0, 127, 6, 121, 3, WHITE);
-   }
-   else if (i == 12 && mode == 1) {
-     display.fillTriangle(127, 0, 127, 6, 121, 3, WHITE);
-   }
-   else if (i == 13 && mode == 0) {
-     display.drawTriangle(127, 16, 127, 22, 121, 19, WHITE);
-   }
-   else if (i == 13 && mode == 2) {
-     display.fillTriangle(127, 16, 127, 22, 121, 19, WHITE);
-   }
-   else if (i >= 14 && i <= 18) {
-     display.fillTriangle(12 + (i - 15) * 7, 33, 9 + (i - 15) * 7, 28, 15 + (i - 15) * 7, 28, WHITE);
-   }
-   else if (i >= 19 && i <= 25) {
-     display.fillTriangle(12 + (i - 14) * 7, 33, 9 + (i - 14) * 7, 28, 15 + (i - 14) * 7, 28, WHITE);
-   }
-   else if (i == 26 && mode == 0) {
-     display.drawTriangle(127, 32, 127, 38, 121, 35, WHITE);
-   }
-   else if (i == 26 && mode == 3) {
-     display.fillTriangle(127, 32, 127, 38, 121, 35, WHITE);
-   }
-   else if (i == 27 && mode == 0) {
-     display.drawTriangle(127, 48, 127, 54, 121, 51, WHITE);
-   }
-   else if (i == 27 && mode == 4) {
-     display.fillTriangle(127, 48, 127, 54, 121, 51, WHITE);
-   }
-
-   //draw envelope param
-   display.setTextSize(1);
-   display.setCursor(100, 0);//effect param3
-   display.print("ATK");
-   display.setCursor(100, 16);//effect param3
-   display.print("DCY");
-   display.setCursor(100, 32);//effect param3
-   display.print("ATK");
-   display.setCursor(100, 48);//effect param3
-   display.print("DCY");
-   display.fillRoundRect(100, 9, atk1 + 1, 4, 1, WHITE);
-   display.fillRoundRect(100, 25, dcy1 + 1, 4, 1, WHITE);
-   display.fillRoundRect(100, 41, atk2 + 1, 4, 1, WHITE);
-   display.fillRoundRect(100, 57, dcy2 + 1, 4, 1, WHITE);
+   drawEnvelopeParameter("ATK", atk1, 0, i == 12, mode == 1);
+   drawEnvelopeParameter("DCY", dcy1, 14, i == 13, mode == 2);
+   drawEnvelopeParameter("ATK", atk2, SECOND_CHANNEL_Y, i == 26, mode == 3);
+   drawEnvelopeParameter("DCY", dcy2, SECOND_CHANNEL_Y + 14, i == 27, mode == 4);
    drawOutputNote(CV_out1, 0);
-   drawPresetBadge(8);
-   drawOutputNote(CV_out2, 34);
-   drawPresetBadge(42);
+   drawChordLabel(note1, 0);
+   drawOutputNote(CV_out2, SECOND_CHANNEL_Y);
+   drawChordLabel(note2, SECOND_CHANNEL_Y);
+   drawHarmonyFooter();
    displayedNote1 = outputSemitone(CV_out1);
    displayedNote2 = outputSemitone(CV_out2);
    displayedPreset = activePreset;
@@ -834,7 +833,7 @@ void OLED_display() {
  }
 
  //draw config setting
- if (i >= 28 && i <= 33) {  //Settings page; only octave fields belong to presets.
+ if (i >= 28 && i <= CLOCK_MODE_MENU) { // Clock mode is global, not per preset.
    display.setTextSize(1);
    display.setCursor(10, 0);
    display.print("ENV  CH1:");
@@ -845,9 +844,9 @@ void OLED_display() {
    else if (sync1 == 1) {
      display.print("NOTE");
    }
-   display.setCursor(10, 9);
+   display.setCursor(10, 8);
    display.print("     CH2:");
-   display.setCursor(72, 9);
+   display.setCursor(72, 8);
    if (sync2 == 0) {
      display.print("OFF");
    }
@@ -855,34 +854,38 @@ void OLED_display() {
      display.print("NOTE");
    }
 
-   display.setCursor(10, 18);    //draw octave shift
+   display.setCursor(10, 16);    //draw octave shift
    display.print("OCT  CH1:");
-   display.setCursor(10, 27);
+   display.setCursor(10, 24);
    display.print("     CH2:");
-   display.setCursor(72, 18);
+   display.setCursor(72, 16);
    display.print(oct1 - 2);
-   display.setCursor(72, 27);
+   display.setCursor(72, 24);
    display.print(oct2 - 2);
 
-   display.setCursor(10, 36);    //draw sensitivity
+   display.setCursor(10, 32);    //draw sensitivity
    display.print("SENS CH1:");
-   display.setCursor(10, 45);
+   display.setCursor(10, 40);
    display.print("     CH2:");
-   display.setCursor(72, 36);
+   display.setCursor(72, 32);
    display.print(sens1 - 2);
-   display.setCursor(72, 45);
+   display.setCursor(72, 40);
    display.print(sens2 - 2);
 
-   display.setCursor(10, 54);
+   display.setCursor(10, 48);
+   display.print("CLOCK MODE: ");
+   display.print(clockMode == CLOCK_PRESET ? "PRESET" : "SAMPLE");
+
+   display.setCursor(10, 56);
    display.print("P");
    if (activePreset < 9) display.print("0");
    display.print(activePreset + 1);
    if (presetEdited()) display.print("*");
-   display.print(" D7=NEXT");
+   display.print(clockMode == CLOCK_PRESET ? " D7=NEXT" : " D7=SAMPLE");
 
-   display.drawTriangle(0, 0 + (i - 28) * 9, 0, 6 + (i - 28) * 9, 7, 3 + (i - 28) * 9, WHITE);
+   display.drawTriangle(0, (i - 28) * 8, 0, 6 + (i - 28) * 8, 7, 3 + (i - 28) * 8, WHITE);
  }
- if (i >= 34) {
+ if (i >= PRESET_SLOT_MENU) {
    display.setCursor(10, 0);
    display.print("SCALE PRESETS");
    display.setCursor(10, 12);
@@ -904,9 +907,9 @@ void OLED_display() {
      if (activePreset < 9) display.print("0");
      display.print(activePreset + 1);
      if (presetEdited()) display.print("*");
-     display.print(" D7=NEXT");
+     display.print(clockMode == CLOCK_PRESET ? " D7=NEXT" : " D7=SAMPLE");
    }
-   int y = 12 + (i - 34) * 11;
+   int y = 12 + (i - PRESET_SLOT_MENU) * 11;
    if (mode == 5) display.fillTriangle(0, y, 0, y + 6, 6, y + 3, WHITE);
    else display.drawTriangle(0, y, 0, y + 6, 6, y + 3, WHITE);
  }
@@ -914,8 +917,8 @@ void OLED_display() {
 }
 
 //-----------------------------OUTPUT----------------------------------------
-void intDAC(int intDAC_OUT) {
- analogWrite(A0, intDAC_OUT / 4); // "/4" -> 12bit to 10bit
+void intDAC(int code) {
+ analogWrite(A0, code); // Already converted to the native 10-bit range.
 }
 
 void MCP(int MCP_OUT) {
@@ -933,8 +936,8 @@ void PWM2(int duty2) {
 }
 
 //-----------------------------store data----------------------------------------
-void save() { //Store both scales and octaves, but no envelope/sensitivity settings.
- presetBank.slots[selectedPreset] = {packScale(note1), packScale(note2), uint8_t(oct1), uint8_t(oct2)};
+void save() { //Store both scales, octaves and slides, but no envelope settings.
+ presetBank.slots[selectedPreset] = {packScale(note1), packScale(note2), uint8_t(oct1), uint8_t(oct2), slide1, slide2};
  presetBank.occupied |= uint16_t(1U << selectedPreset);
  activePreset = selectedPreset;
  writePresetBank();

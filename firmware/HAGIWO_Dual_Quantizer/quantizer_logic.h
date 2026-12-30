@@ -20,10 +20,9 @@ inline uint8_t buildQuantizerTable(const bool *notes, int *table) {
   return count;
 }
 
-inline float quantizeCV(float input, const int *table, uint8_t count,
-                        int octaveSetting, float previousOutput) {
+inline int nearestQuantizerSemitone(float input, const int *table, uint8_t count) {
   if (count == 0) {
-    return previousOutput; // Empty scale: hold the last commanded pitch.
+    return -1;
   }
 
   uint8_t chosen = 0;
@@ -42,7 +41,13 @@ inline float quantizeCV(float input, const int *table, uint8_t count,
     }
   }
 
-  int semitone = (table[chosen] + 8) / 17;
+  return (table[chosen] + 8) / 17;
+}
+
+inline float quantizeCV(float input, const int *table, uint8_t count,
+                        int octaveSetting, float previousOutput) {
+  int semitone = nearestQuantizerSemitone(input, table, count);
+  if (semitone < 0) return previousOutput; // Empty scale: hold the last pitch.
   float output = (semitone + (octaveSetting - 2) * 12) * 68.25f;
   if (output < 0.0f) return 0.0f;
   if (output > 4095.0f) return 4095.0f;

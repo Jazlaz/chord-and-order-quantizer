@@ -2,22 +2,31 @@
 
 **A dual-channel Eurorack CV quantizer with 16 paired scale-and-octave presets.**
 
+**Version 0.2.0 · Built and working hardware** · [Download the release](https://github.com/Jazlaz/chord-and-order-quantizer/releases/tag/v0.2.0) · [What changed](CHANGELOG.md)
+
 <p align="center">
-  <img src="docs/images/assembled-front.png" width="540" alt="KiCad render of the assembled 12 HP Chord and Order module, with OLED, seven jacks and rotary encoder">
+  <img src="docs/images/built-module.png" width="480" alt="Photograph of the built Chord and Order module installed in a Eurorack case, powered on with the OLED showing note keyboards, chord labels and a scale name">
 </p>
+
+<p align="center"><em>The assembled module, powered on in its rack. Photo supplied by the builder.</em></p>
 
 <p align="center"><em>12 HP · XIAO SAMD21 · Two pitch channels · One shared preset sequence</em></p>
 
-Feed two CV sources into the module, choose the notes each channel can play, and store their scales and octave shifts together. Each pulse at **CLOCK IN** advances both channels to the next saved preset. Build coordinated harmonic changes while your sequencers, envelopes, or other CV sources keep moving.
+Feed two CV sources into the module, choose the notes each channel can play, and store their scales and octave shifts together. In **CLOCK MODE: PRESET**, each pulse at **CLOCK IN** advances both channels to the next saved preset. Choose **SAMPLE** to capture both pitch inputs on each pulse and hold the selected pitches between pulses. Build coordinated harmonic changes while your sequencers, envelopes, or other CV sources keep moving.
 
-The OLED shows both note keyboards and the active preset. A single push encoder handles note selection, octave shifts, envelope settings, and preset storage.
+The OLED shows both note keyboards, the active preset, recognized chord labels and a scale suggestion. A single push encoder handles note selection, octave shifts, envelope settings, and preset storage.
 
 ## Features
 
 - Two independently editable 12-note scales and octave shifts from −2 to +2.
-- **16 preset slots**, each storing both channels' scales and octaves.
+- **16 preset slots**, each storing both channels' scales, octaves and slide marks.
+- Per-note timed slides, with speed taken from the incoming CV movement.
 - Gate-driven preset advance, with empty slots skipped and automatic wraparound.
+- Selectable **CLOCK MODE: PRESET / SAMPLE**, using the same clock input.
+- Chord labels for recognized enabled-note patterns and a scale suggestion from the two channels' note masks.
+- Reversed rotary-encoder direction, applied to navigation and parameter editing.
 - Two pitch outputs, using the XIAO's internal DAC and an MCP4725 DAC.
+- Optional software output calibration from measurements of your own board.
 - Two additional PWM-filtered attack/decay envelope outputs.
 - Flash-backed preset storage with explicit hold-to-store and hold-to-clear controls.
 - A mostly through-hole, two-layer main PCB and a separate PCB front panel.
@@ -32,17 +41,19 @@ The OLED shows both note keyboards and the active preset. A single push encoder 
 5. [Compile and upload the firmware](firmware/README.md), then [calibrate the two channels](docs/calibration.md).
 6. Follow the [preset guide](docs/presets.md) to create and clock your progression.
 
-## Connections
+## Connections and voltage ranges
 
-| Panel marking | Function with the supplied firmware |
-| --- | --- |
-| CV1 IN / CV2 IN | Pitch CV for each quantizer |
-| CLOCK IN | Advance to the next occupied paired preset |
-| CV1 OUT | Channel 1 pitch, XIAO internal DAC |
-| CV2 OUT | Channel 2 pitch, MCP4725 |
-| ENV1 OUT / ENV2 OUT | Attack/decay envelopes triggered by that channel's note changes |
+> **Please do not apply negative voltages or voltages higher than +5 V to any input. Keep CV1 IN, CV2 IN and CLOCK IN within 0–5 V.** Condition bipolar LFOs and larger gate signals before connecting them.
 
-Pitch operation targets positive 0–5 V signals and nominal 1 V/octave after calibration. Set both channels' scales and octaves for each harmonic step. Presets select allowed notes and octave shifts, while incoming CV determines the quantized pitch within those settings.
+| Panel marking | Nominal voltage range | Function with the supplied firmware |
+| --- | --- | --- |
+| CV1 IN / CV2 IN | **0–5 V input** | Pitch CV for each quantizer |
+| CLOCK IN | **0–5 V gate input** | Advance presets or capture both pitch inputs, selected by CLOCK MODE |
+| CV1 OUT | **Approximately 0–5 V output** | Channel 1 pitch, XIAO internal DAC, calibrated for 1 V/octave |
+| CV2 OUT | **Approximately 0–5 V output** | Channel 2 pitch, MCP4725, calibrated for 1 V/octave |
+| ENV1 OUT / ENV2 OUT | **Approximately 0–5 V output** | Attack/decay envelopes triggered by that channel's quantized target changes |
+
+The module uses positive, unipolar CV. Pitch and octave shifts clip at the available output limits. The analog stages can fall slightly short of exactly 5 V, and pitch accuracy depends on calibration and load. Set both channels' scales and octaves for each harmonic step. Presets select allowed notes and octave shifts, while incoming CV determines the quantized pitch within those settings.
 
 The rack must provide **regulated +5 V through a full 16-pin Eurorack power cable**. Open **JP1 before connecting USB**. The build guide describes the input conditioning and power arrangement.
 
@@ -63,6 +74,8 @@ The rack must provide **regulated +5 V through a full 16-pin Eurorack power cabl
 The main-board component face points into the rack. OLED and encoder modules mount on the visible front. Jack bodies sit behind the panel and connect through short tip and sleeve wires.
 
 ## Explore the design
+
+The photo above shows the physical build. The following views show the CAD assembly and its construction details.
 
 | Folder | Contents |
 | --- | --- |
@@ -85,12 +98,14 @@ Open the production projects in **KiCad 10** with the standard symbol, footprint
 
 ## Validation and build status
 
-The production files have been checked for connectivity, clearances, inter-board pin alignment, and the revision-3.2 OLED screw spacing. Software verification includes a SAMD21 compile and host tests of the quantizer and preset controls. Details are recorded in [validation](docs/validation.md).
+The builder has assembled and operated the module. During commissioning, ENV1 stayed high because of a cut trace between XIAO D1 and R14. Repairing that connection restored operation. The build photo documents the powered prototype.
 
-The images above are CAD renders. Confirm your actual OLED and encoder against the 1:1 template. The OLED screw centers are **21.5 mm horizontally × 23.5 mm vertically**. Module variants and header positions require a physical fit check. Calibrate and measure your assembled module before relying on its pitch accuracy.
+The production files have been checked for connectivity, clearances, inter-board pin alignment, and the revision-3.2 OLED screw spacing. Release verification includes a clean SAMD21 compile and nine host-test programs covering the quantizer, presets, envelopes, harmony labels, slides, clock modes and output calibration. Details and the limits of these checks are recorded in [validation](docs/validation.md).
+
+Confirm your actual OLED and encoder against the 1:1 template. The OLED screw centers are **21.5 mm horizontally × 23.5 mm vertically**. Module variants and header positions require a physical fit check. Calibrate and measure your assembled module before relying on its pitch accuracy.
 
 ## Credits
 
-Chord & Order builds on **HAGIWO's Dual Quantizer** and its FREX FUNC CV circuit. This version adds paired scale/octave presets, firmware checks, the 12 HP through-hole carrier, power protection, and the matching PCB front panel. Please retain the upstream attribution when sharing derivatives. [Original project and source code](https://note.com/solder_state/n/nb8b9a2f212a2) · [Original demonstration](https://youtu.be/6FJpljEYZq4)
+Chord & Order builds on **HAGIWO's Dual Quantizer** and its FREX FUNC CV circuit. This version adds paired scale/octave/slide presets, clock modes, harmony labels, calibration support, firmware checks, the 12 HP through-hole carrier, power protection, and the matching PCB front panel. Please retain the upstream attribution when sharing derivatives. [Original project and source code](https://note.com/solder_state/n/nb8b9a2f212a2) · [Original demonstration](https://youtu.be/6FJpljEYZq4)
 
 See [NOTICE.md](NOTICE.md) for library credits and licensing status.

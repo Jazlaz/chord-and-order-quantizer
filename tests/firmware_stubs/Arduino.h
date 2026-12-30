@@ -19,7 +19,17 @@ inline void noInterrupts() {}
 inline void interrupts() {}
 inline int digitalPinToInterrupt(int pin) { return pin; }
 inline void attachInterrupt(int, void (*callback)(), int) { fakeInterrupt = callback; }
-inline void pwm(int, int, int) {}
+struct FakePWMState {
+  int duty = -1;
+  int frequency = 0;
+  unsigned calls = 0;
+};
+static FakePWMState fakePWM[17];
+inline void pwm(int pin, int frequency, int duty) {
+  fakePWM[pin].duty = duty;
+  fakePWM[pin].frequency = frequency;
+  ++fakePWM[pin].calls;
+}
 #define constrain(x, low, high) ((x) < (low) ? (low) : (x) > (high) ? (high) : (x))
 #define bitRead(x, n) (((x) >> (n)) & 1U)
 using std::abs;

@@ -1,19 +1,22 @@
-# 16 scale + octave presets — D7 advance input
+# 16 scale + octave + slide presets — D7 advance input
 
 This guide applies to `../firmware/HAGIWO_Dual_Quantizer/HAGIWO_Dual_Quantizer.ino` with
-`quantizer_logic.h` and `scale_presets.h` in the same sketch folder. It supersedes
+all accompanying `.h` files in the same sketch folder. It supersedes
 the original trigger-input behavior in the original schematic and wiring guide.
 This repository ships the preset-capable sketch.
 
 ## What changes
 
-- Each of the 16 slots stores the enabled notes and octave settings of
+- Each of the 16 slots stores the enabled notes, slide marks and octave settings of
   **both quantizers together**. The two octave settings are independent.
-- D7 (the former trigger/CLK input, IN1) now advances to the next occupied slot.
+- In **CLOCK MODE: PRESET**, D7 (the former trigger/CLK input, IN1) advances to the next occupied slot.
   Empty slots are skipped; the last occupied slot wraps to the first.
+- **CLOCK MODE: SAMPLE** instead captures both pitch inputs on each accepted pulse;
+  it leaves the active preset unchanged. See the [clock-mode guide](clock-mode.md).
 - IN2 → OUT2 and IN3 → OUT4 remain the two pitch paths. No pitch wiring changes.
-- Preset recall restores both scales and both octaves. It does not change attack,
-  decay, sensitivity, calibration, or envelope mode.
+- Preset recall restores both scales, slide marks and octaves. It does not change attack,
+  decay, sensitivity, calibration, envelope mode, or the global clock mode.
+  In SAMPLE, pitch changes from editing or recall take effect on the next pulse.
 - D7 no longer directly triggers either envelope. `ENV NOTE` still triggers an
   envelope when that channel's quantized pitch changes, including a pitch change
   caused by preset recall. `ENV OFF` disables new note-triggered envelopes;
@@ -57,7 +60,7 @@ external gate. Do not drive the input from both sources simultaneously. With
 this button and the stated resistors, expect approximately 0 V released and
 2.48 V pressed at D7. No button or 3V3 feed is needed for gate-only operation.
 
-## Button/gate behavior
+## Button/gate behavior in PRESET mode
 
 - One accepted LOW → HIGH transition advances once. Holding HIGH does not repeat.
 - The input must stay LOW for at least **20 ms** before another rising edge.
@@ -66,19 +69,20 @@ this button and the stated resistors, expect approximately 0 V released and
 - HIGH at startup does not advance. Release it, wait at least 20 ms, then press.
 - Accepted edges are queued during ordinary display updates and processed in order.
   This is a performance control, not an audio-rate input; flash writes may miss pulses.
-- Advancing or loading a preset discards unsaved scale and octave edits.
+- Advancing or loading a preset discards unsaved scale, slide and octave edits.
   Store first if wanted.
 
 ## Store and recall
 
-1. Edit both scales on the keyboard page as usual, then set **OCT1** and **OCT2**
+1. Edit both scales and [slide marks](slide.md) on the keyboard page, then set **OCT1** and **OCT2**
    on the settings page. The existing -2 to +2 octave range is unchanged.
 2. Scroll past the envelope/range settings to **SCALE PRESETS**.
 3. Highlight **SLOT**, click the encoder, turn to choose **01–16**, then click
    again to leave slot selection. Choosing a slot alone does not load it.
 4. Highlight **STORE (hold)** and hold the encoder button for at least **0.8 s**.
-   This stores both current scales and both octave settings in the selected
+   This stores both current scales, slide marks and octave settings in the selected
    slot, replacing that slot's previous preset. It becomes the active slot.
+   STORE also remembers the current global CLOCK MODE for power-up.
 5. Make another pair of scales/octave settings, choose another slot, and STORE again.
 6. Use your gate input to cycle through occupied slots.
 
@@ -86,10 +90,10 @@ this button and the stated resistors, expect approximately 0 V released and
 empty slot leaves the current scales alone. **CLEAR (hold)** removes the selected
 slot after a 0.8 s hold; the final occupied slot cannot be cleared. If you clear
 the active slot, the next occupied slot loads. A D7 advance during a STORE/CLEAR
-hold cancels that hold.
+hold or a held note edit cancels that hold.
 
 The small `P01`–`P16` labels show the **active** slot beside each pitch label;
-the two channels share the same slot number. `*` means a current scale or octave
+the two channels share the same slot number. `*` means a current scale, slide mask, octave or clock mode
 differs from that slot or the initial bank has not yet been stored. The SLOT
 menu is a separate **destination selection**, not an automatic recall.
 
@@ -105,11 +109,13 @@ menu is a separate **destination selection**, not an automatic recall.
   changes to them are not saved. At restart they return to startup defaults, or
   to valid settings from the old firmware's legacy storage if present. Octaves
   now come from the loaded preset instead.
-- Storage format 2 adds octaves in the previously unused bits of the scale
-  words. The 16-slot bank is still 71 bytes. Retained format-1 scale-only banks
-  can be read: every slot inherits the startup octave values (normally zero
-  shift, or valid legacy global values). The next STORE/CLEAR writes format 2;
-  reading or advancing does not automatically write flash.
+- Storage format 3 stores two slide masks per slot and occupies 135 bytes.
+  Retained format-1 and format-2 banks (71 bytes) are readable with slide off.
+  Format 1 inherits startup octaves; format 2 retains its per-slot octaves.
+  The next STORE/CLEAR writes format 3; reading or advancing does not write flash.
+- The global clock mode has a separate validated four-byte record following the
+  preset bank. STORE/CLEAR saves it in the same flash commit. Older or invalid
+  records default to PRESET; each slot continues to use the unchanged format 3.
 - The legacy settings bytes are left untouched. The new bank has a format
   version and checksum; corrupt/invalid data is rejected rather than used.
 - Stop preset pulses while storing and do not disconnect power during STORE or
@@ -125,7 +131,7 @@ menu is a separate **destination selection**, not an automatic recall.
 
 1. Retain your working gate-input wiring; the octave feature needs no new parts.
 2. Open the main sketch folder in Arduino IDE, select Seeeduino XIAO (SAMD21),
-   then upload. Keep both local `.h` files alongside the `.ino`.
+   then upload. Keep the local `.h` files alongside the `.ino`.
 3. Set both channels to C-only and both octaves to zero shift. STORE in slot 01.
 4. Keep the same scales but set OCT1 to +1 and OCT2 to zero. STORE in slot 02.
 5. Apply a steady positive pitch CV away from the output limits, then send slow

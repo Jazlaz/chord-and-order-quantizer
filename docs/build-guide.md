@@ -1,6 +1,12 @@
 # Building Chord & Order
 
-This guide covers main-board revision 12 and front-panel revision 3.2 with the supplied 16-preset firmware. Use the BOM and native KiCad files together when sourcing parts.
+This guide covers main-board revision 12 and front-panel revision 3.2 with the version-0.2.0 firmware. Use the BOM and native KiCad files together when sourcing parts.
+
+## Signal voltage limits
+
+**Please do not use negative voltages or voltages higher than +5 V as inputs.** CV1 IN, CV2 IN and CLOCK IN all require signals within **0–5 V**. Offset/attenuate bipolar CV and larger gates before connecting them.
+
+CV1 OUT and CV2 OUT target approximately **0–5 V at 1 V/octave** after calibration. ENV1 OUT and ENV2 OUT provide approximately **0–5 V** envelopes. Outputs clip at the available positive range, and actual maximum voltage depends on the analog stage and load.
 
 ## Before ordering
 
@@ -42,7 +48,7 @@ CLOCK IN tip -- R7 33k --+-- XIAO D7
 
 Connect the resistor between **R7 pad 2 / CLK_LOGIC / XIAO U1 pad 8** and GND. Retain the existing Schottky clamps. Insulate the resistor leads and check continuity before fitting the XIAO. The resistor is listed separately in the main-board BOM as `R_PRESET`.
 
-Use conditioned positive gates through CLOCK IN. Allow at least 20 ms LOW between rising edges. Holding HIGH produces one advance, and HIGH during startup produces no advance until released and reasserted. The [preset guide](presets.md) documents the optional button and complete timing behavior.
+Use conditioned **0–5 V gates** through CLOCK IN. Allow at least 20 ms LOW between rising edges. Holding HIGH produces one accepted edge, and HIGH during startup produces no action until released and reasserted. An accepted edge advances the preset in PRESET mode or captures both pitch inputs in SAMPLE mode. The [preset guide](presets.md) and [clock-mode guide](clock-mode.md) document the complete behavior.
 
 ## Rack power and USB
 
@@ -75,3 +81,7 @@ The front-panel guide gives the long-post Samtec configurations and insertion ca
 5. Calibrate both pitch paths, then test preset advance, note-change envelopes, STORE, restart and recall.
 
 Continue with [calibration](calibration.md) and [preset operation](presets.md).
+
+## ENV1 commissioning note
+
+One assembled board had a cut trace between XIAO D1 and R14's lower pad. This left Q1's base at 0 V and ENV1 high. Repairing the trace restored operation. If you see the same symptom, disconnect power and check continuity from XIAO D1 / U1 pad 2 to R14 pad 1 before replacing components. A soldered wire bridge between healthy connection points can restore a damaged trace.

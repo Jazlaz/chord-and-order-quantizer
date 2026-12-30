@@ -13,9 +13,27 @@ The sketch contains one multiplicative input coefficient per channel, `AD_CH1_ca
 
 The display shows the commanded note rather than a measured output voltage. Its note convention labels 0 V as C0. Confirm electrical pitch accuracy at the output as a separate step.
 
-## Output gain
+## Software output calibration
 
-RV1 adjusts the internal-DAC channel feeding **CV1 OUT**. RV2 adjusts the MCP4725 channel feeding **CV2 OUT**.
+The sketch uses the original DAC mapping unless `local_cv_measurements.h` is present beside the sketch. This optional file is ignored by Git because the readings belong to one physical module. Keep a copy with your build.
+
+1. Measure the uncorrected board with the trimmers in their intended positions. If you have already applied a correction, use a build without the local header for this measurement. Reflashing can erase presets.
+2. Select PRESET clock mode, enable only C and disable slide. Measure each output at C1, C2, C3 and C4 under the same load you use when playing. Record millivolts in that order. Check C0 separately to find the lowest voltage the output can produce.
+3. Create `local_cv_measurements.h` using this template. Replace the example readings with your own before building.
+
+```cpp
+#pragma once
+static const uint16_t CV1_MEASURED_MV[4] = {995, 1990, 2980, 3980};
+static const uint16_t CV2_MEASURED_MV[4] = {1010, 2010, 3010, 4010};
+```
+
+4. Rebuild, upload and check both outputs again. Keep the original readings in the file. Replacing them with corrected measurements would discard the first correction.
+
+`output_calibration.h` converts the requested pitch to the closest available DAC code using the original measurements. CV1 uses 10 bits and CV2 uses 12 bits. Between C1 and C4 the code interpolates between measured points, including during slides. Below C1 it connects the corrected C1 to code zero. Above C4 it extends the last measured slope up to the DAC limit. Both end regions are estimates. A positive voltage at code zero cannot be lowered in software.
+
+## Output gain adjustment with trimmers
+
+RV1 adjusts the internal-DAC channel feeding **CV1 OUT**. RV2 adjusts the MCP4725 channel feeding **CV2 OUT**. Use the uncorrected firmware if you choose to adjust either trimmer. Any previous calibration for that output will need new measurements.
 
 1. Keep input calibration and sensitivity fixed. Select a C-only scale and apply a stable midrange input.
 2. Measure the output with a precision voltmeter or check the interval on a calibrated VCO.
